@@ -26,6 +26,7 @@ import {
   Clock,
   FileText,
   MessageSquare,
+  Puzzle,
 } from "lucide-react";
 import { ToolsPlayground } from "@/components/views/tools-playground";
 import { CostDashboard } from "@/components/views/cost-dashboard";
@@ -34,6 +35,7 @@ import { CronScheduler } from "@/components/views/cron-scheduler";
 import { LogsViewer } from "@/components/views/logs-viewer";
 import { SettingsPanel, getStoredModelPreference } from "@/components/views/settings-panel";
 import { ChatPanel } from "@/components/views/chat-panel";
+import { SkillsManager } from "@/components/views/skills-manager";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -205,7 +207,7 @@ function ThemeToggle() {
 }
 
 // --- View routing ---
-const VALID_VIEWS = ["board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat"] as const;
+const VALID_VIEWS = ["board", "agents", "missions", "tools", "usage", "approvals", "cron", "skills", "logs", "settings", "chat"] as const;
 type ViewId = (typeof VALID_VIEWS)[number];
 
 function getViewFromHash(): ViewId {
@@ -384,6 +386,7 @@ export default function Dashboard() {
     { id: "usage" as const, icon: DollarSign, label: "Usage" },
     { id: "approvals" as const, icon: Shield, label: "Approvals" },
     { id: "cron" as const, icon: Clock, label: "Schedules" },
+    { id: "skills" as const, icon: Puzzle, label: "Skills" },
     { id: "logs" as const, icon: FileText, label: "Logs" },
   ];
 
@@ -558,6 +561,7 @@ export default function Dashboard() {
           {activeView === "usage" && <CostDashboard />}
           {activeView === "approvals" && <ApprovalCenter />}
           {activeView === "cron" && <CronScheduler />}
+          {activeView === "skills" && <SkillsManager />}
           {activeView === "logs" && <LogsViewer />}
           {activeView === "settings" && <SettingsPanel />}
           {activeView === "chat" && <ChatPanel />}

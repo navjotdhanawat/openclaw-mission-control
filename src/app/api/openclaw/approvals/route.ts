@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpenClawClient } from "@/lib/openclaw-client";
+import { ensureSubscribed, getPendingApprovals } from "@/lib/approval-queue";
 
 export async function GET() {
   try {
-    const client = getOpenClawClient();
-    await client.connect();
-    const approvals = await client.getExecApprovals();
+    await ensureSubscribed();
+    const approvals = getPendingApprovals();
     return NextResponse.json({ approvals });
   } catch (error) {
     return NextResponse.json(
-      { error: String(error), approvals: null },
+      { error: String(error), approvals: [] },
       { status: 500 }
     );
   }
@@ -27,9 +27,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Map UI decisions to gateway protocol decisions
+    const gatewayDecision = decision === "approve" ? "allow-once" : "deny";
+
     const client = getOpenClawClient();
     await client.connect();
-    const result = await client.resolveExecApproval({ id, decision });
+    const result = await client.resolveExecApproval({ id, decision: gatewayDecision as "allow-once" | "deny" });
     return NextResponse.json({ ok: true, result });
   } catch (error) {
     return NextResponse.json(

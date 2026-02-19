@@ -546,7 +546,7 @@ export class OpenClawClient {
 
   async resolveExecApproval(params: {
     id: string;
-    decision: "approve" | "reject";
+    decision: "allow-once" | "allow-always" | "deny";
   }): Promise<unknown> {
     return this.call("exec.approval.resolve", params);
   }
@@ -575,8 +575,18 @@ export class OpenClawClient {
 
   // --- Skills ---
 
-  async skillsStatus(): Promise<unknown> {
-    return this.call("skills.status", {});
+  async skillsStatus(agentId?: string): Promise<unknown> {
+    return this.call("skills.status", agentId ? { agentId } : {});
+  }
+
+  async skillsUpdate(params: { skillKey: string; enabled?: boolean; apiKey?: string; env?: Record<string, string> }): Promise<unknown> {
+    return this.call("skills.update", params);
+  }
+
+  // --- Exec Approval Events ---
+
+  subscribeToEvents(event: string, callback: (data: unknown) => void): () => void {
+    return this.onEvent(event, callback);
   }
 
   // --- Cron Runs ---
