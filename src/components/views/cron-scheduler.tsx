@@ -13,6 +13,8 @@ import {
   Bot,
   ChevronDown,
   ChevronUp,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -129,6 +131,7 @@ export function CronScheduler() {
   const [jobs, setJobs] = useState<CronJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ id: string; message: string; type: "success" | "error" } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
 
@@ -137,6 +140,11 @@ export function CronScheduler() {
   const [newSchedule, setNewSchedule] = useState(SCHEDULE_PRESETS[1].cron);
   const [newAgent, setNewAgent] = useState("main");
   const [creating, setCreating] = useState(false);
+
+  const showFeedback = (id: string, message: string, type: "success" | "error") => {
+    setActionFeedback({ id, message, type });
+    setTimeout(() => setActionFeedback(null), 3000);
+  };
 
   const fetchJobs = useCallback(async () => {
     try {
@@ -182,12 +190,16 @@ export function CronScheduler() {
   const toggleJob = async (id: string, enabled: boolean) => {
     setActionLoading(id);
     try {
-      await fetch("/api/openclaw/cron", {
+      const res = await fetch("/api/openclaw/cron", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "update", id, enabled: !enabled }),
       });
+      if (!res.ok) throw new Error("Failed to update task");
+      showFeedback(id, enabled ? "Task paused" : "Task resumed", "success");
       await fetchJobs();
+    } catch (err) {
+      showFeedback(id, `Failed: ${err instanceof Error ? err.message : "Unknown error"}`, "error");
     } finally {
       setActionLoading(null);
     }
@@ -196,12 +208,16 @@ export function CronScheduler() {
   const runNow = async (id: string) => {
     setActionLoading(id);
     try {
-      await fetch("/api/openclaw/cron", {
+      const res = await fetch("/api/openclaw/cron", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "run", id, mode: "force" }),
       });
+      if (!res.ok) throw new Error("Failed to run task");
+      showFeedback(id, "Task started", "success");
       await fetchJobs();
+    } catch (err) {
+      showFeedback(id, `Failed: ${err instanceof Error ? err.message : "Unknown error"}`, "error");
     } finally {
       setActionLoading(null);
     }
@@ -210,12 +226,16 @@ export function CronScheduler() {
   const removeJob = async (id: string) => {
     setActionLoading(id);
     try {
-      await fetch("/api/openclaw/cron", {
+      const res = await fetch("/api/openclaw/cron", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "remove", id }),
       });
+      if (!res.ok) throw new Error("Failed to delete task");
+      showFeedback(id, "Task deleted", "success");
       await fetchJobs();
+    } catch (err) {
+      showFeedback(id, `Failed: ${err instanceof Error ? err.message : "Unknown error"}`, "error");
     } finally {
       setActionLoading(null);
     }
@@ -306,6 +326,18 @@ export function CronScheduler() {
                           <span>Next: {timeAgo(job.nextRun)}</span>
                         )}
                       </div>
+                      {actionFeedback?.id === job.id && (
+                        <div className={`flex items-center gap-1 mt-1 text-xs ${
+                          actionFeedback.type === "success" ? "text-green-400" : "text-red-400"
+                        }`}>
+                          {actionFeedback.type === "success" ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <XCircle className="w-3 h-3" />
+                          )}
+                          {actionFeedback.message}
+                        </div>
+                      )}
                     </div>
 
                     {/* Actions */}

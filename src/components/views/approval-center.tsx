@@ -36,8 +36,21 @@ interface ApprovalRequest {
   sessionKey?: string;
   timestamp?: string;
   createdAt?: string;
+  createdAtMs?: number;
+  expiresAtMs?: number;
   status?: string;
   decision?: string;
+  host?: string;
+  security?: string;
+  // Support nested request format from gateway events
+  request?: {
+    command?: string;
+    cwd?: string;
+    agentId?: string;
+    host?: string;
+    sessionKey?: string;
+    security?: string;
+  };
 }
 
 function getRiskLevel(cmd: string): { level: string; color: string; icon: typeof AlertTriangle } {
@@ -157,9 +170,12 @@ export function ApprovalCenter() {
               Pending Approvals
             </h3>
             {approvals.map((req) => {
-              const cmd = req.command || req.cmd || "Unknown command";
+              const cmd = req.command || req.cmd || req.request?.command || "Unknown command";
               const risk = getRiskLevel(cmd);
               const RiskIcon = risk.icon;
+              const agentId = req.agentId || req.agent || req.request?.agentId || "main";
+              const cwd = req.cwd || req.request?.cwd;
+              const createdTime = req.createdAtMs ? new Date(req.createdAtMs).toISOString() : req.timestamp || req.createdAt;
               return (
                 <div
                   key={req.id}
@@ -169,7 +185,7 @@ export function ApprovalCenter() {
                     <div className="flex items-center gap-2.5">
                       <Bot className="w-4 h-4 text-primary" />
                       <span className="text-sm font-medium">
-                        Agent: {req.agentId || req.agent || "main"}
+                        Agent: {agentId}
                       </span>
                       <Badge variant="outline" className={`text-[10px] ${risk.color}`}>
                         <RiskIcon className="w-3 h-3 mr-1" />
@@ -178,8 +194,8 @@ export function ApprovalCenter() {
                     </div>
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      {req.timestamp || req.createdAt
-                        ? timeAgo(req.timestamp || req.createdAt!)
+                      {createdTime
+                        ? timeAgo(createdTime)
                         : "just now"}
                     </span>
                   </div>
@@ -192,10 +208,10 @@ export function ApprovalCenter() {
                     </pre>
                   </div>
 
-                  {req.cwd && (
+                  {cwd && (
                     <div className="mb-4 text-xs text-muted-foreground flex items-center gap-1.5">
                       <Terminal className="w-3.5 h-3.5" />
-                      Working directory: <span className="font-mono">{req.cwd}</span>
+                      Working directory: <span className="font-mono">{cwd}</span>
                     </div>
                   )}
 
