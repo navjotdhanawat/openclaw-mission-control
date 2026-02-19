@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = await request.json();
-  const { title, description, status, priority, mission_id, assigned_agent_id } = body;
+  const { title, description, status, priority, mission_id, assigned_agent_id, gateway_id } = body;
 
   if (!title) {
     return NextResponse.json({ error: "Title is required" }, { status: 400 });
@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
     priority,
     mission_id,
     assigned_agent_id,
+    gateway_id,
   });
 
   logActivity({

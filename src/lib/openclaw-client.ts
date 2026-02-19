@@ -98,8 +98,12 @@ export class OpenClawClient {
       this.connectReject = reject;
 
       try {
+        const wsUrl = new URL(this.url.replace("ws://", "http://").replace("wss://", "https://"));
+        const origin = `${wsUrl.protocol}//${wsUrl.host}`;
         this.ws = new WebSocket(this.url, {
           maxPayload: 25 * 1024 * 1024,
+          origin,
+          headers: { Origin: origin },
         });
       } catch (err) {
         reject(err instanceof Error ? err : new Error(String(err)));
@@ -207,7 +211,6 @@ export class OpenClawClient {
       if (!pending) return;
 
       // Skip only "accepted" ack (connect handshake).
-      // "started" from chat.send should resolve — agent processes asynchronously via events.
       if (
         res.ok &&
         typeof res.payload === "object" &&
@@ -243,18 +246,18 @@ export class OpenClawClient {
         minProtocol: 3,
         maxProtocol: 3,
         client: {
-          id: "gateway-client",
+          id: "openclaw-control-ui",
           displayName: "Mission Control Dashboard",
           version: "1.0.0",
           platform: "node",
-          mode: "backend",
+          mode: "ui",
         },
         caps: [],
         auth: this.authToken
           ? { token: this.authToken }
           : undefined,
         role: "operator",
-        scopes: ["operator.admin"],
+        scopes: ["operator.read", "operator.write", "operator.admin", "operator.approvals"],
         device: undefined,
       },
     };

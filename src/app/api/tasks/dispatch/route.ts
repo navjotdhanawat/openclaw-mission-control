@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
-import { getOpenClawClient } from "@/lib/openclaw-client";
+import { getGatewayManager } from "@/lib/multi-gateway";
 import { getAgentTaskMonitor } from "@/lib/agent-task-monitor";
 import {
   getTask,
@@ -14,11 +14,18 @@ import {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { taskId, agentId, feedback, model, provider } = body;
+    const { taskId, agentId, feedback, model, provider, gatewayId } = body;
 
     if (!taskId || !agentId) {
       return NextResponse.json(
         { error: "taskId and agentId are required" },
+        { status: 400 }
+      );
+    }
+
+    if (!gatewayId) {
+      return NextResponse.json(
+        { error: "gatewayId is required" },
         { status: 400 }
       );
     }
@@ -80,15 +87,18 @@ export async function POST(request: NextRequest) {
       : buildTaskPrompt(task);
 
     // Connect and send to agent
-    const client = getOpenClawClient();
-    await client.connect();
+    const manager = getGatewayManager();
+    await manager.connectAll();
 
     try {
       // If a model override is specified, patch the session before sending
       if (model) {
         const modelRef = provider ? `${provider}/${model}` : model;
         try {
-          await client.patchSession(sessionKey, { model: modelRef });
+          await manager.call(gatewayId, "sessions.patch", {
+            key: sessionKey,
+            model: modelRef,
+          });
           console.log(`[dispatch] Set model override: ${modelRef} for session: ${sessionKey}`);
         } catch (patchErr) {
           console.warn(`[dispatch] Failed to set model override: ${patchErr}`);
@@ -96,7 +106,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      await client.sendMessage(sessionKey, prompt);
+      await manager.sendMessage(gatewayId, sessionKey, prompt);
 
       addComment({
         id: uuidv4(),

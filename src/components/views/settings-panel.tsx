@@ -82,14 +82,25 @@ export function SettingsPanel() {
   const [selectedProvider, setSelectedProvider] = useState<string>("");
   const [selectedModel, setSelectedModel] = useState<string>("");
   const [saved, setSaved] = useState(false);
+  const [gateways, setGateways] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedGateway, setSelectedGateway] = useState("");
 
   const fetchModels = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/models");
+      const gwSuffix = selectedGateway ? `?gatewayId=${selectedGateway}` : "";
+      const [modelsRes, statusRes] = await Promise.all([
+        fetch(`/api/models${gwSuffix}`),
+        fetch("/api/openclaw/status"),
+      ]);
+      const res = modelsRes;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json: ModelsResponse = await res.json();
+      const statusJson = await statusRes.json();
+      const gws = (statusJson.gateways || []).map((g: { id: string; name: string }) => ({ id: g.id, name: g.name }));
+      setGateways(gws);
+      if (!selectedGateway && gws.length > 0) setSelectedGateway(gws[0].id);
       setData(json);
 
       // Load saved preference or use defaults
@@ -106,7 +117,7 @@ export function SettingsPanel() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedGateway]);
 
   useEffect(() => {
     fetchModels();
@@ -123,12 +134,22 @@ export function SettingsPanel() {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedProvider || !selectedModel) return;
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({ provider: selectedProvider, model: selectedModel })
     );
+    if (selectedGateway) {
+      await fetch("/api/openclaw/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gatewayId: selectedGateway,
+          patch: { defaultProvider: selectedProvider, defaultModel: selectedModel },
+        }),
+      });
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -202,6 +223,23 @@ export function SettingsPanel() {
 
         {data && (
           <>
+            {gateways.length > 0 && (
+              <div>
+                <label className="block text-sm font-medium mb-2">Gateway</label>
+                <select
+                  className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm"
+                  value={selectedGateway}
+                  onChange={(e) => {
+                    setSelectedGateway(e.target.value);
+                    setSaved(false);
+                  }}
+                >
+                  {gateways.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             {/* Current Active */}
             {currentPreference && (
               <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">

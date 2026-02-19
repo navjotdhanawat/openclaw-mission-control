@@ -38,6 +38,8 @@ interface ApprovalRequest {
   createdAt?: string;
   status?: string;
   decision?: string;
+  gatewayId?: string;
+  gatewayName?: string;
 }
 
 function getRiskLevel(cmd: string): { level: string; color: string; icon: typeof AlertTriangle } {
@@ -74,11 +76,23 @@ export function ApprovalCenter() {
     try {
       const res = await fetch("/api/openclaw/approvals");
       const data = await res.json();
-      const items: ApprovalRequest[] = Array.isArray(data.approvals)
-        ? data.approvals
-        : data.approvals
-          ? Object.values(data.approvals)
+      let items: ApprovalRequest[] = [];
+      if (Array.isArray(data.gateways)) {
+        for (const gw of data.gateways) {
+          const approvals = Array.isArray(gw.approvals)
+            ? gw.approvals
+            : gw.approvals
+            ? Object.values(gw.approvals)
+            : [];
+          items.push(...(approvals as ApprovalRequest[]).map((a) => ({ ...a, gatewayId: gw.gatewayId, gatewayName: gw.gatewayName })));
+        }
+      } else {
+        items = Array.isArray(data.approvals)
+          ? data.approvals
+          : data.approvals
+          ? (Object.values(data.approvals) as ApprovalRequest[])
           : [];
+      }
       // Separate pending from resolved
       const pending = items.filter((a) => !a.decision && a.status !== "resolved");
       const resolved = items.filter((a) => a.decision || a.status === "resolved");
@@ -100,10 +114,11 @@ export function ApprovalCenter() {
   const resolveApproval = async (id: string, decision: "approve" | "reject") => {
     setActionLoading(id);
     try {
+      const req = approvals.find((a) => a.id === id) || history.find((a) => a.id === id);
       await fetch("/api/openclaw/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, decision }),
+        body: JSON.stringify({ id, decision, gatewayId: req?.gatewayId }),
       });
       await fetchApprovals();
     } finally {
