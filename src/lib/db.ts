@@ -28,7 +28,21 @@ export function getDb(): Database.Database {
   return db;
 }
 
+function runMigrations(db: Database.Database): void {
+  // Check if gateway_id column exists in tasks table
+  const tableInfo = db.prepare("PRAGMA table_info(tasks)").all() as Array<{ name: string }>;
+  const hasGatewayId = tableInfo.some((col) => col.name === "gateway_id");
+  
+  if (!hasGatewayId) {
+    console.log("[db] Running migration: adding gateway_id column to tasks table");
+    db.exec("ALTER TABLE tasks ADD COLUMN gateway_id TEXT");
+  }
+}
+
 function initializeSchema(db: Database.Database): void {
+  // Run migrations first
+  runMigrations(db);
+  
   db.exec(`
     CREATE TABLE IF NOT EXISTS missions (
       id TEXT PRIMARY KEY,
@@ -47,6 +61,7 @@ function initializeSchema(db: Database.Database): void {
       priority TEXT DEFAULT 'medium' CHECK(priority IN ('low', 'medium', 'high', 'urgent')),
       mission_id TEXT,
       assigned_agent_id TEXT,
+      gateway_id TEXT,
       openclaw_session_key TEXT,
       sort_order INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
@@ -165,6 +180,7 @@ export interface Task {
   priority: string;
   mission_id: string | null;
   assigned_agent_id: string | null;
+  gateway_id: string | null;
   openclaw_session_key: string | null;
   sort_order: number;
   created_at: string;
@@ -210,6 +226,7 @@ export function createTask(data: {
   priority?: string;
   mission_id?: string;
   assigned_agent_id?: string;
+  gateway_id?: string;
 }): Task {
   const maxOrder = getDb()
     .prepare(
@@ -219,8 +236,8 @@ export function createTask(data: {
 
   getDb()
     .prepare(
-      `INSERT INTO tasks (id, title, description, status, priority, mission_id, assigned_agent_id, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO tasks (id, title, description, status, priority, mission_id, assigned_agent_id, gateway_id, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       data.id,
@@ -230,6 +247,7 @@ export function createTask(data: {
       data.priority ?? "medium",
       data.mission_id ?? null,
       data.assigned_agent_id ?? null,
+      data.gateway_id ?? null,
       maxOrder.next
     );
   return getTask(data.id)!;
@@ -244,6 +262,7 @@ export function updateTask(
     priority: string;
     mission_id: string | null;
     assigned_agent_id: string | null;
+    gateway_id: string | null;
     openclaw_session_key: string | null;
     sort_order: number;
   }>

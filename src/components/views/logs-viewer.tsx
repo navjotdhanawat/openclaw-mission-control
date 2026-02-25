@@ -32,15 +32,25 @@ function parseLogLines(raw: unknown): LogLine[] {
 
   // If it's already an array of objects
   if (Array.isArray(raw)) {
-    return raw.map((item, i) => {
-      if (typeof item === "string") return parseStringLine(item, i);
-      return {
+    const flattened: LogLine[] = [];
+    raw.forEach((item, i) => {
+      if (typeof item === "string") {
+        flattened.push(parseStringLine(item, i));
+        return;
+      }
+      if (item && typeof item === "object" && "logs" in item) {
+        flattened.push(...parseLogLines((item as { logs?: unknown }).logs));
+        return;
+      }
+      const obj = item as Record<string, string>;
+      flattened.push({
         id: i,
-        timestamp: item.timestamp || item.ts || new Date().toISOString(),
-        level: (item.level || item.severity || "INFO").toUpperCase() as LogLine["level"],
-        message: item.message || item.msg || item.text || JSON.stringify(item),
-      };
+        timestamp: obj.timestamp || obj.ts || new Date().toISOString(),
+        level: ((obj.level || obj.severity || "INFO") as string).toUpperCase() as LogLine["level"],
+        message: obj.message || obj.msg || obj.text || JSON.stringify(item),
+      });
     });
+    return flattened;
   }
 
   // If it's a string (newline-separated)
@@ -115,7 +125,8 @@ export function LogsViewer() {
     try {
       const res = await fetch("/api/openclaw/logs");
       const data = await res.json();
-      const parsed = parseLogLines(data.logs);
+      const source = data.logs ?? data.gateways ?? [];
+      const parsed = parseLogLines(source);
       // Assign unique IDs and append
       const newLines = parsed.map((l) => ({
         ...l,

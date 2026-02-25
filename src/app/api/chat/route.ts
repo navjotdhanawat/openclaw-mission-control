@@ -1,14 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OpenClawClient } from "@/lib/openclaw-client";
+import { getGatewayManager } from "@/lib/multi-gateway";
 
 const DEFAULT_SESSION_KEY = "mission-control:general-chat";
-
-function getClient() {
-  return new OpenClawClient(
-    process.env.OPENCLAW_GATEWAY_URL || "ws://127.0.0.1:18789",
-    { authToken: process.env.OPENCLAW_AUTH_TOKEN || "" }
-  );
-}
 
 /**
  * GET /api/chat — fetch chat history for a session
@@ -17,11 +10,28 @@ export async function GET(req: NextRequest) {
   const sessionKey =
     req.nextUrl.searchParams.get("sessionKey") || DEFAULT_SESSION_KEY;
   const limit = parseInt(req.nextUrl.searchParams.get("limit") || "50", 10);
+  const gatewayId = req.nextUrl.searchParams.get("gatewayId");
 
   try {
-    const client = getClient();
-    const messages = await client.getChatHistory(sessionKey, { limit });
-    return NextResponse.json({ messages, sessionKey });
+    const manager = getGatewayManager();
+    await manager.connectAll();
+
+    // Use specified gateway or first available
+    const targetGatewayId = gatewayId || manager.getAllGateways()[0]?.id;
+    if (!targetGatewayId) {
+      return NextResponse.json(
+        { error: "No gateways available" },
+        { status: 503 }
+      );
+    }
+
+    const result = (await manager.call(targetGatewayId, "chat.history", {
+      sessionKey,
+      limit,
+    })) as { messages?: unknown[] };
+
+    const messages = result?.messages ?? [];
+    return NextResponse.json({ messages, sessionKey, gatewayId: targetGatewayId });
   } catch (err: unknown) {
     console.error("[chat] Error fetching history:", err);
     return NextResponse.json(
@@ -37,7 +47,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { message, sessionKey: customSessionKey } = body;
+    const { message, sessionKey: customSessionKey, gatewayId } = body;
 
     if (!message?.trim()) {
       return NextResponse.json(
@@ -46,11 +56,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const manager = getGatewayManager();
+    await manager.connectAll();
+
+    // Use specified gateway or first available
+    const targetGatewayId = gatewayId || manager.getAllGateways()[0]?.id;
+    if (!targetGatewayId) {
+      return NextResponse.json(
+        { error: "No gateways available" },
+        { status: 503 }
+      );
+    }
+
     const sessionKey = customSessionKey || DEFAULT_SESSION_KEY;
-    const client = getClient();
 
     // Send the message
-    await client.sendMessage(sessionKey, message.trim());
+    await manager.sendMessage(targetGatewayId, sessionKey, message.trim());
 
     // Poll for assistant reply (up to 60s)
     const maxAttempts = 30;
@@ -59,7 +80,12 @@ export async function POST(req: NextRequest) {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       await new Promise((r) => setTimeout(r, pollInterval));
 
-      const history = await client.getChatHistory(sessionKey, { limit: 5 });
+      const result = (await manager.call(targetGatewayId, "chat.history", {
+        sessionKey,
+        limit: 5,
+      })) as { messages?: Array<{ role: string; content: string }> };
+
+      const history = result?.messages ?? [];
 
       // Check if we have a new assistant message
       const lastMsg = history[history.length - 1];
@@ -68,17 +94,24 @@ export async function POST(req: NextRequest) {
           reply: lastMsg,
           sessionKey,
           history: history.slice(-10),
+          gatewayId: targetGatewayId,
         });
       }
     }
 
     // Timeout — return what we have
-    const finalHistory = await client.getChatHistory(sessionKey, { limit: 10 });
+    const finalResult = (await manager.call(targetGatewayId, "chat.history", {
+      sessionKey,
+      limit: 10,
+    })) as { messages?: unknown[] };
+
+    const finalHistory = finalResult?.messages ?? [];
     return NextResponse.json({
       reply: null,
       timeout: true,
       sessionKey,
       history: finalHistory.slice(-10),
+      gatewayId: targetGatewayId,
     });
   } catch (err: unknown) {
     console.error("[chat] Error sending message:", err);

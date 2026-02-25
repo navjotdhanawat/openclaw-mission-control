@@ -26,14 +26,24 @@ import {
   Clock,
   FileText,
   MessageSquare,
+  Brain,
+  GitBranch,
+  BookOpen,
+  Activity,
 } from "lucide-react";
 import { ToolsPlayground } from "@/components/views/tools-playground";
+import { MemoryManager } from "@/components/views/memory-manager";
+import { SkillsManager } from "@/components/views/skills-manager";
+import { WorkflowManager } from "@/components/views/workflow-manager";
+import { HelpDocs } from "@/components/views/help-docs";
 import { CostDashboard } from "@/components/views/cost-dashboard";
 import { ApprovalCenter } from "@/components/views/approval-center";
 import { CronScheduler } from "@/components/views/cron-scheduler";
 import { LogsViewer } from "@/components/views/logs-viewer";
 import { SettingsPanel, getStoredModelPreference } from "@/components/views/settings-panel";
 import { ChatPanel } from "@/components/views/chat-panel";
+import { AgentDetailModal } from "@/components/views/agent-detail-modal";
+import { SessionsView } from "@/components/views/sessions-view";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -98,10 +108,20 @@ interface Agent {
   id: string;
   name?: string;
   model?: string;
+  gatewayId?: string;
+  gatewayName?: string;
+}
+
+interface GatewayInfo {
+  id: string;
+  name: string;
+  url: string;
+  connected: boolean;
 }
 
 interface GatewayStatus {
   connected: boolean;
+  gateways: GatewayInfo[];
   agentCount: number;
   cronJobCount: number;
 }
@@ -205,7 +225,7 @@ function ThemeToggle() {
 }
 
 // --- View routing ---
-const VALID_VIEWS = ["board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat"] as const;
+const VALID_VIEWS = ["board", "agents", "missions", "sessions", "tools", "usage", "approvals", "cron", "logs", "memory", "skills", "workflows", "help", "settings", "chat"] as const;
 type ViewId = (typeof VALID_VIEWS)[number];
 
 function getViewFromHash(): ViewId {
@@ -222,12 +242,14 @@ export default function Dashboard() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayStatus>({
     connected: false,
+    gateways: [],
     agentCount: 0,
     cronJobCount: 0,
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDispatchModal, setShowDispatchModal] = useState<Task | null>(null);
   const [showTaskDetail, setShowTaskDetail] = useState<Task | null>(null);
+  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
   const [activeView, setActiveViewState] = useState<ViewId>(getViewFromHash);
   const setActiveView = useCallback((view: ViewId) => {
     setActiveViewState(view);
@@ -276,7 +298,7 @@ export default function Dashboard() {
       const data = await res.json();
       setGatewayStatus(data);
     } catch {
-      setGatewayStatus({ connected: false, agentCount: 0, cronJobCount: 0 });
+      setGatewayStatus({ connected: false, gateways: [], agentCount: 0, cronJobCount: 0 });
     }
   }, []);
 
@@ -296,7 +318,7 @@ export default function Dashboard() {
 
   // --- Task Actions ---
 
-  const createTask = async (data: { title: string; description: string; priority: string; assigned_agent_id?: string }) => {
+  const createTask = async (data: { title: string; description: string; priority: string; assigned_agent_id?: string; gateway_id?: string }) => {
     const res = await fetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -305,7 +327,7 @@ export default function Dashboard() {
     const result = await res.json();
 
     // Auto-dispatch if agent is assigned
-    if (data.assigned_agent_id && result.task?.id) {
+    if (data.assigned_agent_id && result.task?.id && data.gateway_id) {
       const pref = getStoredModelPreference();
       await fetch("/api/tasks/dispatch", {
         method: "POST",
@@ -313,6 +335,7 @@ export default function Dashboard() {
         body: JSON.stringify({
           taskId: result.task.id,
           agentId: data.assigned_agent_id,
+          gatewayId: data.gateway_id,
           ...(pref ? { model: pref.model, provider: pref.provider } : {}),
         }),
       });
@@ -339,7 +362,7 @@ export default function Dashboard() {
     await fetchActivity();
   };
 
-  const dispatchTask = async (taskId: string, agentId: string) => {
+  const dispatchTask = async (taskId: string, agentId: string, gatewayId: string) => {
     const pref = getStoredModelPreference();
     const res = await fetch("/api/tasks/dispatch", {
       method: "POST",
@@ -347,6 +370,7 @@ export default function Dashboard() {
       body: JSON.stringify({
         taskId,
         agentId,
+        gatewayId,
         ...(pref ? { model: pref.model, provider: pref.provider } : {}),
       }),
     });
@@ -380,11 +404,16 @@ export default function Dashboard() {
     { id: "chat" as const, icon: MessageSquare, label: "Chat" },
     { id: "agents" as const, icon: Bot, label: "Agents" },
     { id: "missions" as const, icon: Rocket, label: "Missions" },
-    { id: "tools" as const, icon: Wrench, label: "Tools" },
+    { id: "sessions" as const, icon: Activity, label: "Sessions" },
+    { id: "memory" as const, icon: Brain, label: "Memory" },
+    { id: "skills" as const, icon: Wrench, label: "Skills" },
+    { id: "workflows" as const, icon: GitBranch, label: "Workflows" },
+    { id: "tools" as const, icon: Terminal, label: "Tools" },
     { id: "usage" as const, icon: DollarSign, label: "Usage" },
     { id: "approvals" as const, icon: Shield, label: "Approvals" },
     { id: "cron" as const, icon: Clock, label: "Schedules" },
     { id: "logs" as const, icon: FileText, label: "Logs" },
+    { id: "help" as const, icon: BookOpen, label: "Help" },
   ];
 
   return (
@@ -472,26 +501,41 @@ export default function Dashboard() {
               Mission Control
             </h1>
             <Separator orientation="vertical" className="h-6" />
-            <div className="flex items-center gap-2 text-xs font-mono text-primary">
-              <span className="relative flex h-2 w-2">
-                {gatewayStatus.connected && (
-                  <span className="ping-slow absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                )}
-                <span className={`relative inline-flex rounded-full h-2 w-2 ${gatewayStatus.connected ? "bg-primary" : "bg-destructive"}`} />
-              </span>
-              {gatewayStatus.connected ? "SYSTEM ONLINE" : "OFFLINE"}
+            <div className="flex items-center gap-3 text-xs font-mono text-primary">
+              {gatewayStatus.gateways.length === 0 ? (
+                <>
+                  <span className="relative flex h-2 w-2">
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-destructive" />
+                  </span>
+                  <span className="text-destructive">NO GATEWAYS</span>
+                </>
+              ) : (
+                <>
+                  {gatewayStatus.gateways.map((gw) => (
+                    <div key={gw.id} className="flex items-center gap-1.5">
+                      <span className="relative flex h-2 w-2">
+                        {gw.connected && (
+                          <span className="ping-slow absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                        )}
+                        <span className={`relative inline-flex rounded-full h-2 w-2 ${gw.connected ? "bg-primary" : "bg-destructive"}`} />
+                      </span>
+                      <span className={gw.connected ? "text-primary" : "text-destructive"}>
+                        {gw.name}
+                      </span>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-4 text-xs font-mono">
-            {/* Connection pill */}
-            <div className="flex items-center gap-2 text-muted-foreground bg-muted px-3 py-1.5 rounded border border-border">
-              {gatewayStatus.connected ? (
-                <Wifi className="w-3.5 h-3.5 text-green-500" />
-              ) : (
-                <WifiOff className="w-3.5 h-3.5 text-destructive" />
-              )}
-              <span>ws://127.0.0.1:18789</span>
+            {/* Gateway status */}
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground text-[10px] uppercase">Gateways:</span>
+              <span className="font-bold">
+                {gatewayStatus.gateways.filter(g => g.connected).length}/{gatewayStatus.gateways.length}
+              </span>
             </div>
 
             {/* Stats */}
@@ -551,14 +595,20 @@ export default function Dashboard() {
               status={gatewayStatus}
               agents={agents}
               onRefresh={fetchAgents}
+              onAgentClick={(agent) => setSelectedAgent(agent)}
             />
           )}
           {activeView === "missions" && <MissionsView />}
+          {activeView === "sessions" && <SessionsView />}
+          {activeView === "memory" && <MemoryManager />}
+          {activeView === "skills" && <SkillsManager />}
+          {activeView === "workflows" && <WorkflowManager />}
           {activeView === "tools" && <ToolsPlayground />}
           {activeView === "usage" && <CostDashboard />}
           {activeView === "approvals" && <ApprovalCenter />}
           {activeView === "cron" && <CronScheduler />}
           {activeView === "logs" && <LogsViewer />}
+          {activeView === "help" && <HelpDocs />}
           {activeView === "settings" && <SettingsPanel />}
           {activeView === "chat" && <ChatPanel />}
 
@@ -656,9 +706,13 @@ export default function Dashboard() {
           task={showTaskDetail}
           onClose={() => setShowTaskDetail(null)}
           onMoveToDone={() => { moveTask(showTaskDetail.id, "done"); setShowTaskDetail(null); }}
-          onRefresh={async () => { await fetchTasks(); const updated = tasks.find(t => t.id === showTaskDetail.id); if (updated) setShowTaskDetail(updated); }}
+          onRefresh={async () => { const res = await fetch("/api/tasks"); const data = await res.json(); if (data.tasks) { setTasks(data.tasks); const updated = data.tasks.find((t: any) => t.id === showTaskDetail.id); if (updated) setShowTaskDetail(updated); else setShowTaskDetail(null); } }}
         />
       )}
+      <AgentDetailModal
+        agent={selectedAgent}
+        onClose={() => setSelectedAgent(null)}
+      />
     </div>
   );
 }
@@ -831,7 +885,7 @@ function TaskCard({
       </div>
 
       {/* Title */}
-      <h4 className={`text-sm font-medium mb-3 leading-snug ${
+      <h4 className={`text-sm font-medium mb-3 leading-snug line-clamp-2 overflow-hidden ${
         isInProgress && task.assigned_agent_id ? "pl-2" : ""
       } ${isDone ? "line-through text-muted-foreground" : ""}`}>
         {task.title}
@@ -922,7 +976,7 @@ function TaskCard({
 function CreateTaskModal({ open, onOpenChange, onCreate, agents }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate: (data: { title: string; description: string; priority: string; assigned_agent_id?: string }) => void;
+  onCreate: (data: { title: string; description: string; priority: string; assigned_agent_id?: string; gateway_id?: string }) => void;
   agents: Agent[];
 }) {
   const [title, setTitle] = useState("");
@@ -933,11 +987,15 @@ function CreateTaskModal({ open, onOpenChange, onCreate, agents }: {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const selectedAgent = agents.find(a => a.id === agentId);
     onCreate({
       title: title.trim(),
       description: description.trim(),
       priority,
-      ...(agentId !== "none" ? { assigned_agent_id: agentId } : {}),
+      ...(agentId !== "none" ? {
+        assigned_agent_id: agentId,
+        gateway_id: selectedAgent?.gatewayId,
+      } : {}),
     });
     setTitle("");
     setDescription("");
@@ -1000,10 +1058,13 @@ function CreateTaskModal({ open, onOpenChange, onCreate, agents }: {
                       <span className="text-muted-foreground">Unassigned</span>
                     </SelectItem>
                     {agents.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
+                      <SelectItem key={`${a.gatewayId}-${a.id}`} value={a.id}>
                         <span className="flex items-center gap-1.5">
                           <Bot className="w-3 h-3" />
                           {a.name || a.id}
+                          {a.gatewayName && (
+                            <span className="text-xs text-muted-foreground">({a.gatewayName})</span>
+                          )}
                         </span>
                       </SelectItem>
                     ))}
@@ -1028,7 +1089,7 @@ function DispatchModal({ task, agents, onClose, onDispatch }: {
   task: Task;
   agents: Agent[];
   onClose: () => void;
-  onDispatch: (taskId: string, agentId: string) => Promise<unknown>;
+  onDispatch: (taskId: string, agentId: string, gatewayId: string) => Promise<unknown>;
 }) {
   const [selectedAgent, setSelectedAgent] = useState(agents[0]?.id || "");
   const [dispatching, setDispatching] = useState(false);
@@ -1036,9 +1097,14 @@ function DispatchModal({ task, agents, onClose, onDispatch }: {
 
   const handleDispatch = async () => {
     if (!selectedAgent) return;
+    const agent = agents.find(a => a.id === selectedAgent);
+    if (!agent?.gatewayId) {
+      setResult("error:No gateway ID for agent");
+      return;
+    }
     setDispatching(true);
     try {
-      const res = await onDispatch(task.id, selectedAgent);
+      const res = await onDispatch(task.id, selectedAgent, agent.gatewayId);
       setResult((res as { ok: boolean }).ok ? "success" : "error");
     } catch {
       setResult("error");
@@ -1081,11 +1147,14 @@ function DispatchModal({ task, agents, onClose, onDispatch }: {
                 </SelectTrigger>
                 <SelectContent>
                   {agents.map((agent) => (
-                    <SelectItem key={agent.id} value={agent.id}>
+                    <SelectItem key={`${agent.gatewayId}-${agent.id}`} value={agent.id}>
                       <div className="flex items-center gap-2">
                         <Bot className="w-4 h-4" />
                         {agent.name || agent.id}
-                        {agent.model && <span className="text-muted-foreground">({agent.model})</span>}
+                        {agent.gatewayName && (
+                          <span className="text-xs text-muted-foreground">@ {agent.gatewayName}</span>
+                        )}
+                        {agent.model && <span className="text-muted-foreground text-xs">({agent.model})</span>}
                       </div>
                     </SelectItem>
                   ))}
@@ -1136,7 +1205,21 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
   const [showRework, setShowRework] = useState(false);
   const [reworking, setReworking] = useState(false);
   const [prevStatus, setPrevStatus] = useState(task.status);
+  const [missions, setMissions] = useState<{id: string; name: string}[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/api/missions").then(r => r.json()).then(d => setMissions(d.missions || [])).catch(() => {});
+  }, []);
+
+  const assignMission = async (missionId: string | null) => {
+    await fetch("/api/tasks", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: task.id, mission_id: missionId }),
+    });
+    onRefresh();
+  };
 
   const fetchComments = useCallback(async () => {
     try {
@@ -1240,6 +1323,21 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
         {task.description && (
           <div className="p-3 rounded-md bg-muted border border-border text-sm text-muted-foreground leading-relaxed">
             {task.description}
+          </div>
+        )}
+
+        {/* Mission Assignment */}
+        {missions.length > 0 && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Mission:</span>
+            <select
+              className="px-2 py-1 rounded border border-input bg-background text-sm"
+              value={(task as any).mission_id || ""}
+              onChange={(e) => assignMission(e.target.value || null)}
+            >
+              <option value="">None</option>
+              {missions.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
           </div>
         )}
 
@@ -1375,7 +1473,7 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
 
 // --- Agents View ---
 
-function AgentsView({ status, agents, onRefresh }: { status: GatewayStatus; agents: Agent[]; onRefresh: () => void }) {
+function AgentsView({ status, agents, onRefresh, onAgentClick }: { status: GatewayStatus; agents: Agent[]; onRefresh: () => void; onAgentClick: (agent: Agent) => void }) {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newId, setNewId] = useState("");
@@ -1489,11 +1587,19 @@ function AgentsView({ status, agents, onRefresh }: { status: GatewayStatus; agen
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {agents.map((agent) => (
           <div
-            key={agent.id}
+            key={`${agent.gatewayId}-${agent.id}`}
             className="bg-card border border-border rounded-lg p-5 hover:border-primary/50 hover:shadow-[0_0_15px_oklch(0.58_0.2_260/0.1)] transition-all cursor-pointer group"
+            onClick={() => onAgentClick(agent)}
           >
-            <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center mb-3">
-              <Bot className="w-5 h-5 text-primary" />
+            <div className="flex justify-between items-start mb-3">
+              <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
+                <Bot className="w-5 h-5 text-primary" />
+              </div>
+              {agent.gatewayName && (
+                <div className="text-[10px] px-2 py-1 rounded bg-muted border border-border text-muted-foreground font-mono">
+                  {agent.gatewayName}
+                </div>
+              )}
             </div>
             <div className="font-semibold">{agent.name || agent.id}</div>
             <div className="text-xs text-muted-foreground font-mono">{agent.id}</div>
@@ -1516,13 +1622,25 @@ function MissionsView() {
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [selectedMission, setSelectedMission] = useState<{ id: string; name: string; description: string; status: string; created_at: string } | null>(null);
+  const [missionTasks, setMissionTasks] = useState<Task[]>([]);
 
   const fetchMissions = useCallback(async () => {
     try {
       const res = await fetch("/api/missions");
       const data = await res.json();
       setMissions(data.missions || []);
-    } catch { /* retry */ }
+    } catch {}
+  }, []);
+
+  const fetchMissionTasks = useCallback(async (missionId: string) => {
+    try {
+      const res = await fetch(`/api/tasks?mission_id=${missionId}`);
+      const data = await res.json();
+      setMissionTasks(data.tasks || []);
+    } catch {
+      setMissionTasks([]);
+    }
   }, []);
 
   useEffect(() => { fetchMissions(); }, [fetchMissions]);
@@ -1544,62 +1662,89 @@ function MissionsView() {
     <div className="flex-1 overflow-auto p-6 space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Your Missions</h3>
-        <Button size="sm" onClick={() => setShowCreate(true)}>
-          <Plus className="w-4 h-4 mr-1" /> New Mission
-        </Button>
+        <Button size="sm" onClick={() => setShowCreate(true)}><Plus className="w-4 h-4 mr-1" /> New Mission</Button>
       </div>
+      <div className="space-y-3">
+        {showCreate && (
+          <div className="bg-card border border-primary/20 rounded-lg p-5 space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Mission Name</label>
+              <input className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Description</label>
+              <textarea className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm min-h-[60px]" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setShowCreate(false)}>Cancel</Button>
+              <Button size="sm" onClick={createMission}>Create</Button>
+            </div>
+          </div>
+        )}
+        {missions.map((m) => (
+          <div key={m.id} className="bg-card border border-border rounded-lg p-5 hover:border-primary/50 transition-all cursor-pointer" onClick={() => { setSelectedMission(m); fetchMissionTasks(m.id); }}>
+            <div className="flex justify-between items-center"><div><div className="font-semibold flex items-center gap-2"><Rocket className="w-4 h-4 text-primary" /> {m.name}</div>{m.description && <div className="text-sm text-muted-foreground mt-1">{m.description}</div>}</div><Badge variant="outline" className="capitalize">{m.status}</Badge></div>
+            <div className="text-xs text-muted-foreground mt-3">{timeAgo(m.created_at)}</div>
+          </div>
+        ))}
+      </div>
+      <Dialog open={!!selectedMission} onOpenChange={() => setSelectedMission(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{selectedMission?.name}</DialogTitle><DialogDescription>{selectedMission?.description || "No description"}</DialogDescription></DialogHeader>
+          
+          {/* Mission status management */}
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-sm font-medium">Status:</span>
+            <select
+              className="px-2 py-1 rounded border border-input bg-background text-sm"
+              value={selectedMission?.status || "active"}
+              onChange={async (e) => {
+                if (!selectedMission) return;
+                const newStatus = e.target.value;
+                await fetch("/api/missions", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id: selectedMission.id, status: newStatus }),
+                });
+                setSelectedMission({ ...selectedMission, status: newStatus });
+                await fetchMissions();
+              }}
+            >
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="completed">Completed</option>
+              <option value="archived">Archived</option>
+            </select>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto text-destructive hover:text-destructive"
+              onClick={async () => {
+                if (!selectedMission || !confirm(`Delete mission "${selectedMission.name}"?`)) return;
+                await fetch(`/api/missions?id=${selectedMission.id}`, {
+                  method: "DELETE",
+                });
+                setSelectedMission(null);
+                await fetchMissions();
+              }}
+            >
+              Delete Mission
+            </Button>
+          </div>
 
-      {missions.length === 0 && !showCreate ? (
-        <div className="text-center py-12 space-y-3">
-          <Rocket className="w-10 h-10 mx-auto text-muted-foreground/30" />
-          <p className="text-muted-foreground text-sm">No missions yet. Create your first mission.</p>
-          <Button onClick={() => setShowCreate(true)}>Create Mission</Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {showCreate && (
-            <div className="bg-card border border-primary/20 rounded-lg p-5 space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Mission Name</label>
-                <input
-                  className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g., Content Marketing Campaign"
-                  autoFocus
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Description</label>
-                <textarea
-                  className="w-full px-3 py-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring min-h-[60px] resize-y"
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="What's the goal?"
-                />
-              </div>
-              <div className="flex gap-2 justify-end">
-                <Button variant="outline" size="sm" onClick={() => setShowCreate(false)}>Cancel</Button>
-                <Button size="sm" onClick={createMission}>Create</Button>
-              </div>
-            </div>
-          )}
-          {missions.map((m) => (
-            <div key={m.id} className="bg-card border border-border rounded-lg p-5 hover:border-primary/50 transition-all">
-              <div className="flex justify-between items-center">
-                <div>
-                  <div className="font-semibold flex items-center gap-2">
-                    <Rocket className="w-4 h-4 text-primary" /> {m.name}
-                  </div>
-                  {m.description && (
-                    <div className="text-sm text-muted-foreground mt-1">{m.description}</div>
-                  )}
-                </div>
-                <Badge variant="outline" className="capitalize">{m.status}</Badge>
-              </div>
-              <div className="text-xs text-muted-foreground mt-3">{timeAgo(m.created_at)}</div>
-            </div>
-          ))}
+          <div className="text-sm font-medium">Assigned Tasks ({missionTasks.length})</div>
+          <div className="space-y-2 max-h-64 overflow-auto">
+            {missionTasks.length === 0 ? <div className="text-sm text-muted-foreground">No tasks assigned yet. You can assign tasks to this mission from the task detail view.</div> : missionTasks.map((t) => <div key={t.id} className="p-2 border rounded text-sm flex justify-between items-center"><span className="truncate flex-1 mr-2">{t.title}</span><Badge variant="outline">{t.status}</Badge></div>)}
+          </div>
+          <div className="text-xs text-muted-foreground">Timeline: created {selectedMission?.created_at ? timeAgo(selectedMission.created_at) : "-"}</div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Help text */}
+      {missions.length === 0 && !showCreate && (
+        <div className="text-center py-8 text-muted-foreground">
+          <p className="text-sm mb-2">Missions group related tasks into a shared objective.</p>
+          <p className="text-xs">Create a mission, then assign tasks to it from the task detail modal.</p>
         </div>
       )}
     </div>

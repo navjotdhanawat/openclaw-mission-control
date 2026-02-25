@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { getOpenClawClient } from "@/lib/openclaw-client";
+import { NextRequest, NextResponse } from "next/server";
+import { getGatewayManager } from "@/lib/multi-gateway";
 
 interface GatewayModel {
   id: string;
@@ -13,15 +13,27 @@ interface GatewayModel {
 /**
  * GET /api/models
  *
- * Fetches available models from the OpenClaw gateway and returns them
+ * Fetches available models from the OpenClaw gateways and returns them
  * grouped by provider. This powers the model/provider selector in Settings.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const client = getOpenClawClient();
-    await client.connect();
+    const { searchParams } = new URL(request.url);
+    const gatewayId = searchParams.get("gatewayId");
 
-    const result = (await client.listModels()) as {
+    const manager = getGatewayManager();
+    await manager.connectAll();
+
+    // Use specified gateway or first available
+    const targetGatewayId = gatewayId || manager.getAllGateways()[0]?.id;
+    if (!targetGatewayId) {
+      return NextResponse.json(
+        { error: "No gateways available" },
+        { status: 503 }
+      );
+    }
+
+    const result = (await manager.call(targetGatewayId, "models.list", {})) as {
       models?: GatewayModel[];
       defaultModel?: string;
       defaultProvider?: string;
@@ -60,6 +72,7 @@ export async function GET() {
       providers: sortedProviders,
       defaultModel: result?.defaultModel,
       defaultProvider: result?.defaultProvider,
+      gatewayId: targetGatewayId,
     });
   } catch (err) {
     console.error("[models] Error:", String(err));

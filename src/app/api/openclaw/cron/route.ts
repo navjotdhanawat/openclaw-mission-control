@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOpenClawClient } from "@/lib/openclaw-client";
+import { getGatewayManager } from "@/lib/multi-gateway";
 
 export async function GET(request: NextRequest) {
   try {
-    const client = getOpenClawClient();
-    await client.connect();
+    const manager = getGatewayManager();
+    await manager.connectAll();
 
     const { searchParams } = new URL(request.url);
     const runsFor = searchParams.get("runs");
+    const gatewayId = searchParams.get("gatewayId");
 
-    if (runsFor) {
-      const runs = await client.cronRuns(runsFor);
+    if (runsFor && gatewayId) {
+      const runs = await manager.call(gatewayId, "cron.runs", { id: runsFor });
       return NextResponse.json({ runs });
     }
 
-    const jobs = await client.listCronJobs();
+    const jobs = await manager.listAllCronJobs();
     return NextResponse.json({ jobs });
   } catch (error) {
     return NextResponse.json(
@@ -27,26 +28,36 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { action, ...params } = body;
+    const { action, gatewayId, ...params } = body;
 
-    const client = getOpenClawClient();
-    await client.connect();
+    if (!gatewayId) {
+      return NextResponse.json(
+        { error: "gatewayId is required" },
+        { status: 400 }
+      );
+    }
+
+    const manager = getGatewayManager();
+    await manager.connectAll();
 
     if (action === "add") {
-      const job = await client.addCronJob(params);
+      const job = await manager.call(gatewayId, "cron.add", params);
       return NextResponse.json({ ok: true, job });
     }
     if (action === "run") {
-      const result = await client.runCronJob(params.id, params.mode);
+      const result = await manager.call(gatewayId, "cron.run", {
+        id: params.id,
+        mode: params.mode,
+      });
       return NextResponse.json({ ok: true, result });
     }
     if (action === "update") {
       const { id, ...patch } = params;
-      const job = await client.updateCronJob(id, patch);
+      const job = await manager.call(gatewayId, "cron.update", { id, patch });
       return NextResponse.json({ ok: true, job });
     }
     if (action === "remove") {
-      await client.removeCronJob(params.id);
+      await manager.call(gatewayId, "cron.remove", { id: params.id });
       return NextResponse.json({ ok: true });
     }
 
