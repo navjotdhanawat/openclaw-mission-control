@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
@@ -181,11 +187,19 @@ function getActivityLabel(type: string): string {
 
 // --- Theme Toggle ---
 
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+}
+
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return <div className="w-8 h-8" />;
+  const isClient = useIsClient();
+
+  if (!isClient) return <div className="w-8 h-8" />;
 
   return (
     <Tooltip>
@@ -228,13 +242,17 @@ export default function Dashboard() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDispatchModal, setShowDispatchModal] = useState<Task | null>(null);
   const [showTaskDetail, setShowTaskDetail] = useState<Task | null>(null);
-  const [activeView, setActiveViewState] = useState<ViewId>(getViewFromHash);
+  // Keep SSR and initial client render deterministic, then sync hash after mount.
+  const [activeView, setActiveViewState] = useState<ViewId>("board");
   const setActiveView = useCallback((view: ViewId) => {
     setActiveViewState(view);
     window.location.hash = view === "board" ? "" : view;
   }, []);
 
   useEffect(() => {
+    queueMicrotask(() => {
+      setActiveViewState(getViewFromHash());
+    });
     const onHashChange = () => setActiveViewState(getViewFromHash());
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -281,16 +299,26 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    fetchTasks();
-    fetchActivity();
-    fetchAgents();
-    fetchGatewayStatus();
+    const runInitialRefresh = () => {
+      void fetchTasks();
+      void fetchActivity();
+      void fetchAgents();
+      void fetchGatewayStatus();
+    };
+
+    queueMicrotask(runInitialRefresh);
+
     const interval = setInterval(async () => {
       // Check if any agent-assigned tasks have completed before fetching
-      try { await fetch("/api/tasks/check-completion"); } catch { /* ignore */ }
-      fetchTasks();
-      fetchActivity();
+      try {
+        await fetch("/api/tasks/check-completion");
+      } catch {
+        /* ignore */
+      }
+      void fetchTasks();
+      void fetchActivity();
     }, 5000);
+
     return () => clearInterval(interval);
   }, [fetchTasks, fetchActivity, fetchAgents, fetchGatewayStatus]);
 
@@ -460,7 +488,7 @@ export default function Dashboard() {
       </aside>
 
       {/* ===== Main Content ===== */}
-      <main className="flex-1 flex flex-col min-w-0 relative">
+      <main className="flex-1 min-h-0 flex flex-col min-w-0 relative">
         {/* Grid pattern background */}
         <div className="absolute inset-0 z-0 opacity-50 pointer-events-none grid-pattern" />
 
@@ -529,7 +557,7 @@ export default function Dashboard() {
         </header>
 
         {/* Content area */}
-        <div className="flex-1 flex overflow-hidden z-10 relative">
+        <div className="flex-1 min-h-0 flex overflow-hidden z-10 relative">
           {activeView === "board" && (
             <KanbanBoard
               columns={COLUMNS}
@@ -1525,7 +1553,11 @@ function MissionsView() {
     } catch { /* retry */ }
   }, []);
 
-  useEffect(() => { fetchMissions(); }, [fetchMissions]);
+  useEffect(() => {
+    queueMicrotask(() => {
+      void fetchMissions();
+    });
+  }, [fetchMissions]);
 
   const createMission = async () => {
     if (!newName.trim()) return;
