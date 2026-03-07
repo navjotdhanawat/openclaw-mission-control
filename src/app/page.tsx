@@ -235,6 +235,10 @@ export default function Dashboard() {
   const [showDispatchModal, setShowDispatchModal] = useState<Task | null>(null);
   const [showTaskDetail, setShowTaskDetail] = useState<Task | null>(null);
   const [activeView, setActiveViewState] = useState<ViewId>(getViewFromHash);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  
   const setActiveView = useCallback((view: ViewId) => {
     setActiveViewState(view);
     window.location.hash = view === "board" ? "" : view;
@@ -276,10 +280,6 @@ export default function Dashboard() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
-
-  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
-  const [terminalOpen, setTerminalOpen] = useState(false);
 
   // Show loading state while checking authentication
   if (isLoading) {
