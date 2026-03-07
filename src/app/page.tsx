@@ -244,6 +244,42 @@ export default function Dashboard() {
     window.location.hash = view === "board" ? "" : view;
   }, []);
 
+  // --- Data Fetching ---
+
+  const fetchTasks = useCallback(async () => {
+    try {
+      const res = await fetch("/api/tasks");
+      const data = await res.json();
+      setTasks(data.tasks || []);
+    } catch { /* retry */ }
+  }, []);
+
+  const fetchActivity = useCallback(async () => {
+    try {
+      const res = await fetch("/api/activity");
+      const data = await res.json();
+      setActivity(data.activity || []);
+    } catch { /* retry */ }
+  }, []);
+
+  const fetchAgents = useCallback(async () => {
+    try {
+      const res = await fetch("/api/agents");
+      const data = await res.json();
+      setAgents(data.agents || []);
+    } catch { /* retry */ }
+  }, []);
+
+  const fetchGatewayStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/openclaw/status");
+      const data = await res.json();
+      setGatewayStatus(data);
+    } catch {
+      setGatewayStatus({ connected: false, agentCount: 0, cronJobCount: 0 });
+    }
+  }, []);
+
   // Authentication check
   useEffect(() => {
     const checkAuth = async () => {
@@ -281,56 +317,6 @@ export default function Dashboard() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // Show loading state while checking authentication
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-        <div className="text-white text-xl">Loading...</div>
-      </div>
-    );
-  }
-
-  // Don't render dashboard if not authenticated
-  if (!isAuthenticated) {
-    return null;
-  }
-
-  // --- Data Fetching ---
-
-  const fetchTasks = useCallback(async () => {
-    try {
-      const res = await fetch("/api/tasks");
-      const data = await res.json();
-      setTasks(data.tasks || []);
-    } catch { /* retry */ }
-  }, []);
-
-  const fetchActivity = useCallback(async () => {
-    try {
-      const res = await fetch("/api/activity");
-      const data = await res.json();
-      setActivity(data.activity || []);
-    } catch { /* retry */ }
-  }, []);
-
-  const fetchAgents = useCallback(async () => {
-    try {
-      const res = await fetch("/api/agents");
-      const data = await res.json();
-      setAgents(data.agents || []);
-    } catch { /* retry */ }
-  }, []);
-
-  const fetchGatewayStatus = useCallback(async () => {
-    try {
-      const res = await fetch("/api/openclaw/status");
-      const data = await res.json();
-      setGatewayStatus(data);
-    } catch {
-      setGatewayStatus({ connected: false, agentCount: 0, cronJobCount: 0 });
-    }
-  }, []);
-
   useEffect(() => {
     fetchTasks();
     fetchActivity();
@@ -344,6 +330,20 @@ export default function Dashboard() {
     }, 5000);
     return () => clearInterval(interval);
   }, [fetchTasks, fetchActivity, fetchAgents, fetchGatewayStatus]);
+
+  // Show loading state while checking authentication
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+        <div className="text-white text-xl">Loading...</div>
+      </div>
+    );
+  }
+
+  // Don't render dashboard if not authenticated
+  if (!isAuthenticated) {
+    return null;
+  }
 
   // --- Task Actions ---
 
@@ -1324,8 +1324,8 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
               No activity yet. Assign an agent to start working on this task.
             </div>
           ) : (
-            <ScrollArea className="max-h-[250px]" ref={scrollRef}>
-              <div className="space-y-2">
+            <ScrollArea className="h-[250px]" ref={scrollRef}>
+              <div className="space-y-2 pr-4">
                 {comments.map((c) => (
                   <div
                     key={c.id}
@@ -1342,8 +1342,8 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
                     }`}>
                       {c.author_type === "agent" ? `🤖 ${c.agent_id || "Agent"}` : c.author_type === "system" ? "⚙️ System" : "👤 You"}
                     </div>
-                    <div className="text-foreground whitespace-pre-wrap leading-relaxed text-[13px] break-words overflow-auto max-h-[200px]">
-                      {c.content.length > 800 ? c.content.slice(0, 800) + "..." : c.content}
+                    <div className="text-foreground whitespace-pre-wrap leading-relaxed text-[13px] break-words">
+                      {c.content}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-1">
                       {timeAgo(c.created_at)}
