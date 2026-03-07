@@ -154,6 +154,13 @@ The production build uses Next.js standalone output for minimal footprint and fa
 
 ---
 
+
+### SQL Command to Make User Admin
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'your-email@example.com';
+```
+Replace `your-email@example.com` with the actual email address of the user you want to promote.
+
 ## 🔧 Configuration
 
 | Environment Variable   | Required | Default                | Description                                |

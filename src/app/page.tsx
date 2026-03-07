@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
@@ -217,6 +218,11 @@ function getViewFromHash(): ViewId {
 // --- Main Component ---
 
 export default function Dashboard() {
+  const router = useRouter();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  
   const [tasks, setTasks] = useState<Task[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -229,20 +235,14 @@ export default function Dashboard() {
   const [showDispatchModal, setShowDispatchModal] = useState<Task | null>(null);
   const [showTaskDetail, setShowTaskDetail] = useState<Task | null>(null);
   const [activeView, setActiveViewState] = useState<ViewId>(getViewFromHash);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  
   const setActiveView = useCallback((view: ViewId) => {
     setActiveViewState(view);
     window.location.hash = view === "board" ? "" : view;
   }, []);
-
-  useEffect(() => {
-    const onHashChange = () => setActiveViewState(getViewFromHash());
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, []);
-
-  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
-  const [terminalOpen, setTerminalOpen] = useState(false);
 
   // --- Data Fetching ---
 
@@ -280,6 +280,43 @@ export default function Dashboard() {
     }
   }, []);
 
+  // Authentication check
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const response = await fetch("/api/auth/me");
+        
+        if (!response.ok) {
+          router.push("/login");
+          return;
+        }
+
+        const data = await response.json();
+        
+        // If user is not admin, redirect to user page
+        if (data.user.role !== "admin") {
+          router.push("/user");
+          return;
+        }
+
+        setCurrentUser(data.user);
+        setIsAuthenticated(true);
+        setIsLoading(false);
+      } catch (error) {
+        console.error("Auth check failed:", error);
+        router.push("/login");
+      }
+    };
+
+    checkAuth();
+  }, [router]);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveViewState(getViewFromHash());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
   useEffect(() => {
     fetchTasks();
     fetchActivity();
@@ -293,6 +330,20 @@ export default function Dashboard() {
     }, 5000);
     return () => clearInterval(interval);
   }, [fetchTasks, fetchActivity, fetchAgents, fetchGatewayStatus]);
+
+  // Show loading state while checking authentication
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+        <div className="text-white text-xl">Loading...</div>
+      </div>
+    );
+  }
+
+  // Don't render dashboard if not authenticated
+  if (!isAuthenticated) {
+    return null;
+  }
 
   // --- Task Actions ---
 
@@ -1273,8 +1324,8 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
               No activity yet. Assign an agent to start working on this task.
             </div>
           ) : (
-            <ScrollArea className="max-h-[250px]" ref={scrollRef}>
-              <div className="space-y-2">
+            <ScrollArea className="h-[250px]" ref={scrollRef}>
+              <div className="space-y-2 pr-4">
                 {comments.map((c) => (
                   <div
                     key={c.id}
@@ -1291,8 +1342,8 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
                     }`}>
                       {c.author_type === "agent" ? `🤖 ${c.agent_id || "Agent"}` : c.author_type === "system" ? "⚙️ System" : "👤 You"}
                     </div>
-                    <div className="text-foreground whitespace-pre-wrap leading-relaxed text-[13px]">
-                      {c.content.length > 800 ? c.content.slice(0, 800) + "..." : c.content}
+                    <div className="text-foreground whitespace-pre-wrap leading-relaxed text-[13px] break-words">
+                      {c.content}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-1">
                       {timeAgo(c.created_at)}

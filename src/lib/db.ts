@@ -30,6 +30,16 @@ export function getDb(): Database.Database {
 
 function initializeSchema(db: Database.Database): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT DEFAULT 'user' CHECK(role IN ('admin', 'user')),
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS missions (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -81,6 +91,8 @@ function initializeSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_comments_task ON task_comments(task_id);
     CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at);
     CREATE INDEX IF NOT EXISTS idx_activity_type ON activity_log(type);
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
   `);
 }
 
@@ -370,4 +382,62 @@ export function listActivity(opts?: {
   params.push(opts?.limit ?? 50);
 
   return getDb().prepare(sql).all(...params) as ActivityEntry[];
+}
+
+// --- Users ---
+
+export interface User {
+  id: string;
+  username: string;
+  email: string;
+  password_hash: string;
+  role: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function getUserByUsername(username: string): User | undefined {
+  return getDb()
+    .prepare("SELECT * FROM users WHERE username = ?")
+    .get(username) as User | undefined;
+}
+
+export function getUserByEmail(email: string): User | undefined {
+  return getDb()
+    .prepare("SELECT * FROM users WHERE email = ?")
+    .get(email) as User | undefined;
+}
+
+export function getUserById(id: string): User | undefined {
+  return getDb()
+    .prepare("SELECT * FROM users WHERE id = ?")
+    .get(id) as User | undefined;
+}
+
+export function createUser(data: {
+  id: string;
+  username: string;
+  email: string;
+  password_hash: string;
+  role?: string;
+}): User {
+  getDb()
+    .prepare(
+      `INSERT INTO users (id, username, email, password_hash, role)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(
+      data.id,
+      data.username,
+      data.email,
+      data.password_hash,
+      data.role ?? "user"
+    );
+  return getUserById(data.id)!;
+}
+
+export function listUsers(): User[] {
+  return getDb()
+    .prepare("SELECT * FROM users ORDER BY created_at DESC")
+    .all() as User[];
 }

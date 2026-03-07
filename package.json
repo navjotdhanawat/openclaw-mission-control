@@ -2,7 +2,12 @@
   "name": "openclaw-mission-control",
   "version": "0.1.0",
   "description": "Mission Control dashboard for OpenClaw — manage agents, tasks, and missions from a command-center UI",
-  "keywords": ["openclaw", "mission-control", "dashboard", "ai-agents"],
+  "keywords": [
+    "openclaw",
+    "mission-control",
+    "dashboard",
+    "ai-agents"
+  ],
   "license": "MIT",
   "bin": {
     "openclaw-mission-control": "./bin/cli.mjs"
@@ -24,9 +29,12 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.6.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "jose": "^6.2.0",
+    "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.563.0",
     "next": "16.1.6",
     "next-themes": "^0.4.6",
