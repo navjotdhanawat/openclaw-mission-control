@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUserByUsername } from "@/lib/db";
+import { getUserByUsername, getUserByEmail } from "@/lib/db";
 import { verifyPassword, createToken } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
@@ -10,16 +10,20 @@ export async function POST(request: NextRequest) {
     // Validation
     if (!username || !password) {
       return NextResponse.json(
-        { error: "Username and password are required" },
+        { error: "Username/Email and password are required" },
         { status: 400 }
       );
     }
 
-    // Find user
-    const user = getUserByUsername(username);
+    // Find user by username or email
+    let user = getUserByUsername(username);
+    if (!user) {
+      user = getUserByEmail(username); // Try email if username not found
+    }
+    
     if (!user) {
       return NextResponse.json(
-        { error: "Invalid username or password" },
+        { error: "Invalid credentials" },
         { status: 401 }
       );
     }
