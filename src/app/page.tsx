@@ -1291,7 +1291,7 @@ function TaskDetailModal({ task, onClose, onMoveToDone, onRefresh }: {
                     }`}>
                       {c.author_type === "agent" ? `🤖 ${c.agent_id || "Agent"}` : c.author_type === "system" ? "⚙️ System" : "👤 You"}
                     </div>
-                    <div className="text-foreground whitespace-pre-wrap leading-relaxed text-[13px]">
+                    <div className="text-foreground whitespace-pre-wrap leading-relaxed text-[13px] break-words overflow-auto max-h-[200px]">
                       {c.content.length > 800 ? c.content.slice(0, 800) + "..." : c.content}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-1">
