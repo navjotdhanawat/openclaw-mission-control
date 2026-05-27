@@ -26,7 +26,18 @@ import {
   Clock,
   FileText,
   MessageSquare,
+  HardHat,
+  TrendingUp,
+  BarChart3,
+  User,
+  Lock,
+  Network,
 } from "lucide-react";
+import {
+  ATLAS_INTEGRATIONS,
+  integrationStateColor,
+  integrationStateBg,
+} from "@/lib/atlas-integrations";
 import { ToolsPlayground } from "@/components/views/tools-playground";
 import { CostDashboard } from "@/components/views/cost-dashboard";
 import { ApprovalCenter } from "@/components/views/approval-center";
@@ -34,6 +45,8 @@ import { CronScheduler } from "@/components/views/cron-scheduler";
 import { LogsViewer } from "@/components/views/logs-viewer";
 import { SettingsPanel, getStoredModelPreference } from "@/components/views/settings-panel";
 import { ChatPanel } from "@/components/views/chat-panel";
+import { AtlasCommandView } from "@/components/views/atlas-command";
+import { BootSequence } from "@/components/atlas/boot-sequence";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -205,18 +218,192 @@ function ThemeToggle() {
 }
 
 // --- View routing ---
-const VALID_VIEWS = ["board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat"] as const;
+const VALID_VIEWS = ["command", "board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat"] as const;
 type ViewId = (typeof VALID_VIEWS)[number];
 
+// --- Locked module metadata ---
+
+interface LockedModuleMeta {
+  icon:        React.ElementType;
+  label:       string;
+  description: string;
+  comingSoon:  string;
+  color:       string;
+}
+
+const LOCKED_MODULES: Record<string, LockedModuleMeta> = {
+  build: {
+    icon:        HardHat,
+    label:       "Build Studio",
+    description: "Collaborative build environment for shipping features end-to-end with your AI worker team.",
+    comingSoon:  "Agent-powered code generation, automated PR creation, CI/CD pipeline monitoring, and deployment gating.",
+    color:       "#f59e0b",
+  },
+  finance: {
+    icon:        TrendingUp,
+    label:       "Finance Hub",
+    description: "Real-time budget tracking, burn rate analysis, and AI-driven financial forecasting.",
+    comingSoon:  "Automated expense classification, ROI dashboards, and investor-ready report generation.",
+    color:       "#10b981",
+  },
+  reports: {
+    icon:        BarChart3,
+    label:       "Reports",
+    description: "Automated performance reports, executive summaries, and mission outcome analytics.",
+    comingSoon:  "Scheduled report generation, AI-drafted insight narratives, and export pipelines.",
+    color:       "#8b5cf6",
+  },
+  profile: {
+    icon:        User,
+    label:       "Local Node / Profile",
+    description: "Your Atlas identity, connected services, API key vault, and local node configuration.",
+    comingSoon:  "OAuth service connections, credential management, and local node health monitoring.",
+    color:       "#6366f1",
+  },
+  integrations: {
+    icon:        Network,
+    label:       "System Integrations",
+    description: "Connect Atlas to your external tools and services — Gmail, Google, WhatsApp, local files, and more.",
+    comingSoon:  "OAuth flows, guardrail-gated API access, and per-integration approval controls.",
+    color:       "#22d3ee",
+  },
+};
+
+// --- Locked Module HUD ---
+
+function LockedModuleHUD({ moduleId, onClose }: { moduleId: string; onClose: () => void }) {
+  const mod = LOCKED_MODULES[moduleId];
+  if (!mod) return null;
+  const Icon = mod.icon;
+  const isIntegrations = moduleId === "integrations";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div
+        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <div
+        className={`relative z-10 border border-border rounded-lg bg-card/95 backdrop-blur-md shadow-[0_0_60px_oklch(0_0_0/0.5)] overflow-hidden ${
+          isIntegrations ? "w-[480px] max-h-[80vh] overflow-y-auto" : "w-[400px]"
+        }`}
+      >
+        {/* Top accent bar */}
+        <div
+          className="h-px w-full"
+          style={{ background: `linear-gradient(90deg, transparent, ${mod.color}, transparent)` }}
+        />
+
+        <div className="p-6 space-y-5">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div
+                className="w-10 h-10 rounded-lg flex items-center justify-center"
+                style={{ background: `${mod.color}15`, border: `1px solid ${mod.color}30` }}
+              >
+                <Icon className="w-5 h-5" style={{ color: mod.color }} />
+              </div>
+              <div>
+                <div className="font-bold tracking-wide text-sm">{mod.label}</div>
+                <div className="text-[10px] font-mono text-muted-foreground flex items-center gap-1 mt-0.5">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>MODULE LOCKED — COMING SOON</span>
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Description */}
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            {mod.description}
+          </p>
+
+          {/* Integration status matrix — special view for integrations module */}
+          {isIntegrations && (
+            <div className="space-y-2">
+              <div className="text-[9px] font-mono font-bold tracking-widest" style={{ color: mod.color }}>
+                INTEGRATION GUARDRAIL MATRIX — ALL NOT CONNECTED
+              </div>
+              <div className="space-y-1">
+                {ATLAS_INTEGRATIONS.map((intg) => (
+                  <div
+                    key={intg.id}
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded"
+                    style={{
+                      background:   integrationStateBg(intg.currentState),
+                      border:       `1px solid ${integrationStateColor(intg.currentState)}22`,
+                    }}
+                  >
+                    <div
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ background: integrationStateColor(intg.currentState) }}
+                    />
+                    <span className="text-xs font-medium flex-1 truncate">{intg.name}</span>
+                    <span
+                      className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0"
+                      style={{
+                        color:      integrationStateColor(intg.currentState),
+                        background: integrationStateBg(intg.currentState),
+                        border:     `1px solid ${integrationStateColor(intg.currentState)}30`,
+                      }}
+                    >
+                      {intg.currentState.replace(/_/g, " ")}
+                    </span>
+                    <span className="text-[8px] font-mono text-muted-foreground/40 shrink-0">
+                      L{intg.currentLevel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[9px] font-mono text-muted-foreground/50 pt-1">
+                Guardrail levels: L0 = no access · L1 = read only · L2 = draft only · L3 = approval required · L4 = guarded automation · L5 = NOT PERMITTED
+              </p>
+            </div>
+          )}
+
+          {/* Coming next box */}
+          <div
+            className="p-4 rounded border space-y-2"
+            style={{ borderColor: `${mod.color}25`, background: `${mod.color}08` }}
+          >
+            <div
+              className="text-[10px] font-mono font-bold tracking-widest"
+              style={{ color: mod.color }}
+            >
+              COMING NEXT
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">{mod.comingSoon}</p>
+          </div>
+
+          {/* Safety note */}
+          <div className="flex items-center gap-2 text-[10px] text-muted-foreground/50 font-mono pt-1 border-t border-border">
+            <Shield className="w-3 h-3 shrink-0" />
+            <span>Execution gate locked — all external actions blocked until integrations ship.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function getViewFromHash(): ViewId {
-  if (typeof window === "undefined") return "board";
+  if (typeof window === "undefined") return "command";
   const hash = window.location.hash.replace("#", "");
-  return (VALID_VIEWS as readonly string[]).includes(hash) ? (hash as ViewId) : "board";
+  return (VALID_VIEWS as readonly string[]).includes(hash) ? (hash as ViewId) : "command";
 }
 
 // --- Main Component ---
 
 export default function Dashboard() {
+  const [booted, setBooted] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -231,7 +418,7 @@ export default function Dashboard() {
   const [activeView, setActiveViewState] = useState<ViewId>(getViewFromHash);
   const setActiveView = useCallback((view: ViewId) => {
     setActiveViewState(view);
-    window.location.hash = view === "board" ? "" : view;
+    window.location.hash = view === "command" ? "" : view;
   }, []);
 
   useEffect(() => {
@@ -243,6 +430,11 @@ export default function Dashboard() {
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [lockedModuleOpen, setLockedModuleOpen] = useState<string | null>(null);
+
+  const dispatchNavEvent = useCallback((label: string) => {
+    window.dispatchEvent(new CustomEvent("atlas:nav", { detail: { label } }));
+  }, []);
 
   // --- Data Fetching ---
 
@@ -376,19 +568,30 @@ export default function Dashboard() {
   const getColumnTasks = (status: string) => tasks.filter((t) => t.status === status);
 
   const NAV_ITEMS = [
-    { id: "board" as const, icon: LayoutDashboard, label: "Dashboard" },
-    { id: "chat" as const, icon: MessageSquare, label: "Chat" },
-    { id: "agents" as const, icon: Bot, label: "Agents" },
-    { id: "missions" as const, icon: Rocket, label: "Missions" },
-    { id: "tools" as const, icon: Wrench, label: "Tools" },
-    { id: "usage" as const, icon: DollarSign, label: "Usage" },
-    { id: "approvals" as const, icon: Shield, label: "Approvals" },
-    { id: "cron" as const, icon: Clock, label: "Schedules" },
-    { id: "logs" as const, icon: FileText, label: "Logs" },
+    { id: "command" as const, icon: Terminal,       label: "Command Center" },
+    { id: "board"   as const, icon: LayoutDashboard, label: "Task Board" },
+    { id: "chat"    as const, icon: MessageSquare,  label: "Chat" },
+    { id: "agents"  as const, icon: Bot,            label: "Workers" },
+    { id: "missions"as const, icon: Rocket,         label: "Missions" },
+    { id: "tools"   as const, icon: Wrench,         label: "Tools" },
+    { id: "usage"   as const, icon: DollarSign,     label: "Usage" },
+    { id: "approvals"as const,icon: Shield,         label: "Safety & Approvals" },
+    { id: "cron"    as const, icon: Clock,          label: "Schedules" },
+    { id: "logs"    as const, icon: FileText,       label: "Logs & Activity" },
+  ];
+
+  const LOCKED_NAV_ITEMS = [
+    { id: "build",        icon: HardHat,   label: "Build Studio" },
+    { id: "finance",      icon: TrendingUp, label: "Finance Hub" },
+    { id: "reports",      icon: BarChart3, label: "Reports" },
+    { id: "integrations", icon: Network,   label: "System Integrations" },
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-[100dvh] overflow-hidden">
+      {/* ===== Boot Sequence ===== */}
+      {!booted && <BootSequence onComplete={() => setBooted(true)} />}
+
       {/* ===== Icon Sidebar ===== */}
       <aside className="w-16 flex flex-col items-center py-6 border-r border-border bg-card/50 z-20 shrink-0">
         {/* Logo */}
@@ -399,17 +602,17 @@ export default function Dashboard() {
         {/* Nav */}
         <nav className="flex-1 flex flex-col gap-3 w-full items-center">
           {NAV_ITEMS.map((item) => {
-            const isActive = item.id && activeView === item.id;
+            const isActive = activeView === item.id;
             const Icon = item.icon;
             return (
-              <Tooltip key={item.label}>
+              <Tooltip key={item.id}>
                 <TooltipTrigger asChild>
                   <button
+                    aria-label={item.label}
                     onClick={() => {
-                      if (item.id) {
-                        setActiveView(item.id);
-                        if (item.id === "agents") fetchAgents();
-                      }
+                      setActiveView(item.id);
+                      dispatchNavEvent(item.label);
+                      if (item.id === "agents") fetchAgents();
                     }}
                     className={`w-10 h-10 rounded flex items-center justify-center transition-all relative group ${
                       isActive
@@ -429,6 +632,41 @@ export default function Dashboard() {
               </Tooltip>
             );
           })}
+
+          {/* Divider before locked modules */}
+          <div className="w-6 h-px bg-border/60 my-1" />
+
+          {/* Locked nav items */}
+          {LOCKED_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isOpen = lockedModuleOpen === item.id;
+            return (
+              <Tooltip key={item.id}>
+                <TooltipTrigger asChild>
+                  <button
+                    aria-label={`${item.label} — coming soon`}
+                    onClick={() => {
+                      setLockedModuleOpen(item.id);
+                      dispatchNavEvent(`${item.label} (locked)`);
+                    }}
+                    className={`w-10 h-10 rounded flex items-center justify-center transition-all relative group ${
+                      isOpen
+                        ? "text-muted-foreground/80 bg-muted/60"
+                        : "text-muted-foreground/40 hover:text-muted-foreground/70 hover:bg-muted/40"
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                    <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-muted-foreground/20 flex items-center justify-center">
+                      <Lock className="w-1 h-1 text-muted-foreground/50" />
+                    </span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  <p>{item.label} <span className="text-muted-foreground/60 font-mono text-[10px]">— coming soon</span></p>
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
         </nav>
 
         {/* Bottom actions */}
@@ -436,7 +674,11 @@ export default function Dashboard() {
           <Tooltip>
             <TooltipTrigger asChild>
               <button
-                onClick={() => setActiveView("settings")}
+                aria-label="Settings"
+                onClick={() => {
+                  setActiveView("settings");
+                  dispatchNavEvent("Settings");
+                }}
                 className={`w-10 h-10 rounded flex items-center justify-center transition-all relative group ${
                   activeView === "settings"
                     ? "text-primary bg-primary/10 shadow-[0_0_10px_oklch(0.58_0.2_260/0.3)]"
@@ -453,9 +695,27 @@ export default function Dashboard() {
               <p>Settings</p>
             </TooltipContent>
           </Tooltip>
-          <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold text-primary border border-primary/30">
-            MC
-          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                aria-label="Local Node / Profile — coming soon"
+                onClick={() => {
+                  setLockedModuleOpen("profile");
+                  dispatchNavEvent("Local Node / Profile (locked)");
+                }}
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-primary border transition-all ${
+                  lockedModuleOpen === "profile"
+                    ? "bg-primary/30 border-primary/60"
+                    : "bg-primary/20 border-primary/30 hover:bg-primary/30 hover:border-primary/50"
+                }`}
+              >
+                AT
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <p>Local Node / Profile <span className="text-muted-foreground/60 font-mono text-[10px]">— coming soon</span></p>
+            </TooltipContent>
+          </Tooltip>
         </div>
       </aside>
 
@@ -469,7 +729,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-4">
             <h1 className="text-lg font-bold tracking-wider uppercase flex items-center gap-2">
               <span className="text-primary font-mono text-xl">{"//"}</span>
-              Mission Control
+              Atlas Mission Control
             </h1>
             <Separator orientation="vertical" className="h-6" />
             <div className="flex items-center gap-2 text-xs font-mono text-primary">
@@ -530,6 +790,10 @@ export default function Dashboard() {
 
         {/* Content area */}
         <div className="flex-1 flex overflow-hidden z-10 relative">
+          {/* Hidden wrapper keeps AtlasCommandView mounted to preserve active state/voice pipelines */}
+          <div className={activeView === "command" ? "flex-1 flex" : "hidden"}>
+            <AtlasCommandView />
+          </div>
           {activeView === "board" && (
             <KanbanBoard
               columns={COLUMNS}
@@ -621,15 +885,14 @@ export default function Dashboard() {
               </div>
             </ScrollArea>
 
-            {/* Command input */}
+            {/* Diagnostic note — activity log is read-only; commands go to Atlas panel */}
             <div className="p-3 border-t border-border bg-card/50">
-              <div className="flex items-center gap-2 bg-muted rounded px-3 py-2 border border-border focus-within:border-primary transition-colors">
-                <span className="text-muted-foreground">$</span>
-                <input
-                  className="bg-transparent border-none text-foreground focus:ring-0 focus:outline-none p-0 text-xs w-full font-mono placeholder:text-muted-foreground/40"
-                  placeholder="Enter command..."
-                  type="text"
-                />
+              <div className="flex items-center gap-2 px-3 py-2 rounded"
+                style={{ background: "rgba(20,28,55,0.5)", border: "1px solid rgba(50,70,120,0.2)" }}>
+                <span className="text-muted-foreground/40 text-xs font-mono">$</span>
+                <span className="text-[10px] font-mono text-muted-foreground/30 italic">
+                  Activity log — type commands in the Atlas panel
+                </span>
               </div>
             </div>
           </aside>
@@ -657,6 +920,14 @@ export default function Dashboard() {
           onClose={() => setShowTaskDetail(null)}
           onMoveToDone={() => { moveTask(showTaskDetail.id, "done"); setShowTaskDetail(null); }}
           onRefresh={async () => { await fetchTasks(); const updated = tasks.find(t => t.id === showTaskDetail.id); if (updated) setShowTaskDetail(updated); }}
+        />
+      )}
+
+      {/* Locked module HUD overlay */}
+      {lockedModuleOpen && (
+        <LockedModuleHUD
+          moduleId={lockedModuleOpen}
+          onClose={() => setLockedModuleOpen(null)}
         />
       )}
     </div>
@@ -1417,8 +1688,8 @@ function AgentsView({ status, agents, onRefresh }: { status: GatewayStatus; agen
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center space-y-3">
           <WifiOff className="w-12 h-12 mx-auto text-muted-foreground/30" />
-          <p className="text-muted-foreground">OpenClaw Gateway not connected</p>
-          <p className="text-xs text-muted-foreground/70">Make sure the gateway is running at ws://127.0.0.1:18789</p>
+          <p className="text-muted-foreground">Atlas backend not connected</p>
+          <p className="text-xs text-muted-foreground/70">Atlas workers will appear here once the backend is running</p>
         </div>
       </div>
     );
@@ -1480,7 +1751,7 @@ function AgentsView({ status, agents, onRefresh }: { status: GatewayStatus; agen
             </div>
           )}
           <Button onClick={handleCreate} disabled={creating}>
-            {creating ? "Creating..." : "Create Agent in OpenClaw"}
+            {creating ? "Creating..." : "Create Atlas Worker"}
           </Button>
         </div>
       )}

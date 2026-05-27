@@ -1,8 +1,8 @@
 {
-  "name": "openclaw-mission-control",
+  "name": "atlas-mission-control",
   "version": "0.1.0",
-  "description": "Mission Control dashboard for OpenClaw — manage agents, tasks, and missions from a command-center UI",
-  "keywords": ["openclaw", "mission-control", "dashboard", "ai-agents"],
+  "description": "Atlas Mission Control — AI Operations Center for the AI Work Factory",
+  "keywords": ["atlas", "mission-control", "dashboard", "ai-agents", "ai-work-factory"],
   "license": "MIT",
   "bin": {
     "openclaw-mission-control": "./bin/cli.mjs"
@@ -18,7 +18,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "validate:avatar-assets": "node scripts/validate-rigged-avatar-assets.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

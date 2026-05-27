@@ -4,9 +4,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Mission Control — AI Agent Dashboard",
+  title: "Atlas Mission Control — AI Operations Center",
   description:
-    "Orchestrate your AI agent squad with a Kanban board, real-time activity feed, and agent management.",
+    "Atlas Mission Control: orchestrate AI workers, track projects, approve agent actions, and monitor the full AI Work Factory.",
 };
 
 export default function RootLayout({

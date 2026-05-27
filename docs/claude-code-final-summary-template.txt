@@ -1,0 +1,51 @@
+STEP [N]: [STEP TITLE]
+STATUS: SUCCESS | BLOCKED
+
+COMPLETED:
+- [feature or task 1]
+- [feature or task 2]
+- [feature or task 3]
+
+BUILD: ZERO ERRORS, ZERO WARNINGS
+URL: http://localhost:3001
+
+READINESS CHANGES:
+- [Area name]: [old]% → [new]% (+[delta]%)
+- [Area name]: [old]% (unchanged)
+
+EXACT NEXT STEP:
+[One sentence describing the next Claude Code task]
+
+---
+CLIPBOARD COPY COMMAND (run this at the end of every Claude Code task):
+
+FINAL_SUMMARY="STEP [N]: [STEP TITLE]
+STATUS: SUCCESS
+
+COMPLETED:
+- [feature 1]
+- [feature 2]
+- [feature 3]
+
+BUILD: ZERO ERRORS, ZERO WARNINGS
+URL: http://localhost:3001
+
+READINESS CHANGES:
+- [Area]: [old]% → [new]% (+[delta]%)
+
+EXACT NEXT STEP:
+[Next step description]"
+
+printf "%s" "$FINAL_SUMMARY" | pbcopy
+echo "✅ Summary copied to clipboard"
+
+---
+SAFETY CHECKLIST (verify before copying):
+[ ] No API keys
+[ ] No .env.local contents
+[ ] No tokens or credentials
+[ ] No raw build logs
+[ ] No full stack traces
+[ ] Under ~300 words
+[ ] Human-readable
+[ ] Paste-ready for ChatGPT

@@ -75,12 +75,30 @@ function initializeSchema(db: Database.Database): void {
       created_at TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS dry_run_reviews (
+      id           TEXT PRIMARY KEY,
+      mission_id   TEXT NOT NULL DEFAULT '',
+      mission_name TEXT NOT NULL DEFAULT '',
+      worker_id    TEXT NOT NULL DEFAULT '',
+      worker_name  TEXT NOT NULL DEFAULT '',
+      review_state TEXT NOT NULL DEFAULT '' CHECK(review_state IN ('REVIEWED', 'NEEDS_REVISION')),
+      review_note  TEXT NOT NULL DEFAULT '',
+      draft_text   TEXT NOT NULL DEFAULT '',
+      provider     TEXT NOT NULL DEFAULT '',
+      model        TEXT NOT NULL DEFAULT '',
+      simulated    INTEGER NOT NULL DEFAULT 0,
+      created_at   TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
     CREATE INDEX IF NOT EXISTS idx_tasks_mission ON tasks(mission_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(assigned_agent_id);
     CREATE INDEX IF NOT EXISTS idx_comments_task ON task_comments(task_id);
     CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at);
     CREATE INDEX IF NOT EXISTS idx_activity_type ON activity_log(type);
+    CREATE INDEX IF NOT EXISTS idx_dryrun_worker ON dry_run_reviews(worker_id);
+    CREATE INDEX IF NOT EXISTS idx_dryrun_mission ON dry_run_reviews(mission_id);
+    CREATE INDEX IF NOT EXISTS idx_dryrun_created ON dry_run_reviews(created_at);
   `);
 }
 
@@ -352,6 +370,84 @@ export function logActivity(data: {
       data.message,
       JSON.stringify(data.metadata ?? {})
     );
+}
+
+// --- Dry-Run Reviews ---
+
+export interface DryRunReview {
+  id:           string;
+  mission_id:   string;
+  mission_name: string;
+  worker_id:    string;
+  worker_name:  string;
+  review_state: string;
+  review_note:  string;
+  draft_text:   string;
+  provider:     string;
+  model:        string;
+  simulated:    number;   // SQLite INTEGER boolean (0 | 1)
+  created_at:   string;
+}
+
+export function createDryRunReview(data: {
+  id:           string;
+  mission_id:   string;
+  mission_name: string;
+  worker_id:    string;
+  worker_name:  string;
+  review_state: string;
+  review_note:  string;
+  draft_text:   string;
+  provider:     string;
+  model:        string;
+  simulated:    boolean;
+}): DryRunReview {
+  getDb()
+    .prepare(
+      `INSERT INTO dry_run_reviews
+         (id, mission_id, mission_name, worker_id, worker_name,
+          review_state, review_note, draft_text, provider, model, simulated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      data.id,
+      data.mission_id,
+      data.mission_name,
+      data.worker_id,
+      data.worker_name,
+      data.review_state,
+      data.review_note,
+      data.draft_text,
+      data.provider,
+      data.model,
+      data.simulated ? 1 : 0
+    );
+  return getDb()
+    .prepare("SELECT * FROM dry_run_reviews WHERE id = ?")
+    .get(data.id) as DryRunReview;
+}
+
+export function listDryRunReviews(opts?: {
+  worker_id?:  string;
+  mission_id?: string;
+  limit?:      number;
+}): DryRunReview[] {
+  let sql = "SELECT * FROM dry_run_reviews WHERE 1=1";
+  const params: unknown[] = [];
+
+  if (opts?.worker_id) {
+    sql += " AND worker_id = ?";
+    params.push(opts.worker_id);
+  }
+  if (opts?.mission_id) {
+    sql += " AND mission_id = ?";
+    params.push(opts.mission_id);
+  }
+
+  sql += " ORDER BY created_at DESC LIMIT ?";
+  params.push(opts?.limit ?? 50);
+
+  return getDb().prepare(sql).all(...params) as DryRunReview[];
 }
 
 export function listActivity(opts?: {
