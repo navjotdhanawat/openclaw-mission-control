@@ -26,6 +26,7 @@ import {
   Clock,
   FileText,
   MessageSquare,
+  Cpu,
   HardHat,
   TrendingUp,
   BarChart3,
@@ -45,6 +46,7 @@ import { CronScheduler } from "@/components/views/cron-scheduler";
 import { LogsViewer } from "@/components/views/logs-viewer";
 import { SettingsPanel, getStoredModelPreference } from "@/components/views/settings-panel";
 import { ChatPanel } from "@/components/views/chat-panel";
+import { ExecutionPanel } from "@/components/views/execution-panel";
 import { AtlasCommandView } from "@/components/views/atlas-command";
 import { BootSequence } from "@/components/atlas/boot-sequence";
 import { Button } from "@/components/ui/button";
@@ -218,7 +220,7 @@ function ThemeToggle() {
 }
 
 // --- View routing ---
-const VALID_VIEWS = ["command", "board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat"] as const;
+const VALID_VIEWS = ["command", "board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat", "build"] as const;
 type ViewId = (typeof VALID_VIEWS)[number];
 
 // --- Locked module metadata ---
@@ -233,10 +235,10 @@ interface LockedModuleMeta {
 
 const LOCKED_MODULES: Record<string, LockedModuleMeta> = {
   build: {
-    icon:        HardHat,
-    label:       "Build Studio",
-    description: "Collaborative build environment for shipping features end-to-end with your AI worker team.",
-    comingSoon:  "Agent-powered code generation, automated PR creation, CI/CD pipeline monitoring, and deployment gating.",
+    icon:        Cpu,
+    label:       "Execution",
+    description: "Atlas Execution Kernel — visibility into queued, running, and completed worker jobs.",
+    comingSoon:  "Worker Runner, Task Queue management, and Session Governor status.",
     color:       "#f59e0b",
   },
   finance: {
@@ -578,10 +580,10 @@ export default function Dashboard() {
     { id: "approvals"as const,icon: Shield,         label: "Safety & Approvals" },
     { id: "cron"    as const, icon: Clock,          label: "Schedules" },
     { id: "logs"    as const, icon: FileText,       label: "Logs & Activity" },
+    { id: "build"   as const, icon: Cpu,            label: "Execution" },
   ];
 
   const LOCKED_NAV_ITEMS = [
-    { id: "build",        icon: HardHat,   label: "Build Studio" },
     { id: "finance",      icon: TrendingUp, label: "Finance Hub" },
     { id: "reports",      icon: BarChart3, label: "Reports" },
     { id: "integrations", icon: Network,   label: "System Integrations" },
@@ -825,6 +827,7 @@ export default function Dashboard() {
           {activeView === "logs" && <LogsViewer />}
           {activeView === "settings" && <SettingsPanel />}
           {activeView === "chat" && <ChatPanel />}
+          {activeView === "build" && <ExecutionPanel />}
 
           {/* ===== Floating Live Terminal ===== */}
           <aside
