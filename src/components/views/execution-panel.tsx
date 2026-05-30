@@ -1,9 +1,28 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Cpu, RefreshCw, AlertCircle, Activity, Wifi, WifiOff } from "lucide-react";
+import { Cpu, RefreshCw, AlertCircle, Activity, Wifi, WifiOff, FolderOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+
+interface LocalTask {
+  task_id: string;
+  title: string | null;
+  status: string | null;
+  phase: string | null;
+  last_updated: string | null;
+  reason: string | null;
+  next_action: string | null;
+  status_file_path: string;
+  raw_preview: string;
+}
+
+interface LocalTasksResponse {
+  tasks: LocalTask[];
+  total: number;
+  skipped: string[];
+  error?: string;
+}
 
 interface GovernorData {
   ok: boolean;
@@ -71,6 +90,7 @@ export function ExecutionPanel() {
   const [error, setError] = useState<string | null>(null);
   const [lastPoll, setLastPoll] = useState<Date | null>(null);
   const [governor, setGovernor] = useState<GovernorData | null>(null);
+  const [localTasks, setLocalTasks] = useState<LocalTasksResponse | null>(null);
 
   const poll = useCallback(async () => {
     try {
@@ -96,13 +116,26 @@ export function ExecutionPanel() {
     }
   }, []);
 
+  const pollLocalTasks = useCallback(async () => {
+    try {
+      const res = await fetch("/api/local-tasks");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: LocalTasksResponse = await res.json();
+      setLocalTasks(json);
+    } catch (e) {
+      setLocalTasks({ tasks: [], total: 0, skipped: [], error: String(e) });
+    }
+  }, []);
+
   useEffect(() => {
     poll();
     pollGovernor();
+    pollLocalTasks();
     const interval = setInterval(poll, 5000);
     const govInterval = setInterval(pollGovernor, 15000);
-    return () => { clearInterval(interval); clearInterval(govInterval); };
-  }, [poll, pollGovernor]);
+    const tasksInterval = setInterval(pollLocalTasks, 30000);
+    return () => { clearInterval(interval); clearInterval(govInterval); clearInterval(tasksInterval); };
+  }, [poll, pollGovernor, pollLocalTasks]);
 
   const jobs = data?.jobs ?? [];
   const summary = data?.summary ?? {};
@@ -175,6 +208,111 @@ export function ExecutionPanel() {
               <div className="text-[9px] font-mono font-bold tracking-widest text-muted-foreground/60 uppercase">Reason</div>
               <div className="text-xs text-muted-foreground truncate" title={governor.reason ?? ""}>{governor.reason ?? "—"}</div>
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Local Tasks card */}
+      <div className="rounded-md border border-border bg-card/60 p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <FolderOpen className="w-4 h-4 text-primary" />
+            <span className="text-xs font-bold tracking-widest uppercase text-muted-foreground">Local Tasks</span>
+            {localTasks !== null && localTasks.total > 0 && (
+              <span className="px-1.5 py-0.5 rounded border text-[10px] font-mono bg-primary/10 text-primary border-primary/20">
+                {localTasks.total}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] font-mono text-muted-foreground/40">30s poll · read-only</span>
+        </div>
+
+        {localTasks === null && (
+          <div className="text-xs text-muted-foreground animate-pulse">Loading...</div>
+        )}
+
+        {localTasks?.error && (
+          <div className="flex items-center gap-2 text-red-400 text-xs">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{localTasks.error}</span>
+          </div>
+        )}
+
+        {localTasks !== null && !localTasks.error && localTasks.tasks.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-2 py-4 text-muted-foreground/50">
+            <FolderOpen className="w-6 h-6 opacity-30" />
+            <span className="text-xs">No task status files found.</span>
+          </div>
+        )}
+
+        {localTasks !== null && localTasks.tasks.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {localTasks.tasks.map((task) => (
+              <div
+                key={task.task_id}
+                className="rounded border border-border/60 bg-muted/20 px-3 py-2.5 flex flex-col gap-1.5"
+              >
+                {/* Row 1: task_id + status badge + last_updated */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-[11px] font-semibold text-foreground">{task.task_id}</span>
+                  {task.status && (
+                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${
+                      task.status === "healthy" || task.status === "done" || task.status === "complete"
+                        ? "bg-green-500/10 text-green-400 border-green-500/20"
+                        : task.status === "proposal_ready" || task.status === "ready"
+                        ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                        : task.status === "in_progress" || task.status === "running"
+                        ? "bg-primary/10 text-primary border-primary/20"
+                        : task.status === "blocked" || task.status === "failed"
+                        ? "bg-red-500/10 text-red-400 border-red-500/20"
+                        : task.status === "pending" || task.status === "waiting"
+                        ? "bg-yellow-500/10 text-yellow-400 border-yellow-500/20"
+                        : "bg-muted text-muted-foreground border-border"
+                    }`}>
+                      {task.status}
+                    </span>
+                  )}
+                  {task.last_updated && (
+                    <span className="text-[10px] font-mono text-muted-foreground/60 ml-auto">{task.last_updated}</span>
+                  )}
+                </div>
+
+                {/* Row 2: title (if different from task_id) */}
+                {task.title && task.title.toLowerCase() !== task.task_id.toLowerCase() && (
+                  <div className="text-[11px] text-muted-foreground leading-snug">{task.title}</div>
+                )}
+
+                {/* Row 3: phase */}
+                {task.phase && (
+                  <div className="text-[10px] font-mono text-muted-foreground/70">
+                    <span className="text-muted-foreground/40 uppercase tracking-wider mr-1">Phase:</span>
+                    {task.phase}
+                  </div>
+                )}
+
+                {/* Row 4: next action */}
+                {task.next_action && (
+                  <div className="text-[10px] text-muted-foreground/80 leading-snug">
+                    <span className="text-muted-foreground/40 uppercase tracking-wider font-mono mr-1">Next:</span>
+                    {task.next_action.length > 120 ? task.next_action.slice(0, 120) + "…" : task.next_action}
+                  </div>
+                )}
+
+                {/* Row 5: reason/blocker */}
+                {task.reason && task.reason !== task.next_action && (
+                  <div className="text-[10px] text-muted-foreground/70 leading-snug">
+                    <span className="text-muted-foreground/40 uppercase tracking-wider font-mono mr-1">Reason:</span>
+                    {task.reason.length > 120 ? task.reason.slice(0, 120) + "…" : task.reason}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {localTasks.skipped.length > 0 && (
+              <div className="text-[10px] font-mono text-muted-foreground/30 pt-1">
+                Skipped (no status.md): {localTasks.skipped.join(", ")}
+              </div>
+            )}
           </div>
         )}
       </div>
