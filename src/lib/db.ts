@@ -81,6 +81,36 @@ function initializeSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_comments_task ON task_comments(task_id);
     CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at);
     CREATE INDEX IF NOT EXISTS idx_activity_type ON activity_log(type);
+
+    CREATE TABLE IF NOT EXISTS execution_jobs (
+      id                TEXT PRIMARY KEY,
+      task_id           TEXT,
+      worker_id         TEXT,
+      status            TEXT NOT NULL DEFAULT 'queued'
+                          CHECK (status IN ('queued', 'running', 'done', 'failed', 'cancelled', 'blocked')),
+      worker_tier       TEXT NOT NULL DEFAULT 'local_script'
+                          CHECK (worker_tier IN ('local_script', 'local_model', 'premium')),
+      command           TEXT,
+      result            TEXT,
+      error             TEXT,
+      approval_required INTEGER NOT NULL DEFAULT 0,
+      approval_status   TEXT NOT NULL DEFAULT 'not_required'
+                          CHECK (approval_status IN ('not_required', 'pending', 'approved', 'rejected')),
+      started_at        TEXT,
+      finished_at       TEXT,
+      created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (task_id) REFERENCES tasks(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_execution_jobs_status
+      ON execution_jobs(status);
+
+    CREATE INDEX IF NOT EXISTS idx_execution_jobs_task_id
+      ON execution_jobs(task_id);
+
+    CREATE INDEX IF NOT EXISTS idx_execution_jobs_worker_id
+      ON execution_jobs(worker_id);
   `);
 }
 

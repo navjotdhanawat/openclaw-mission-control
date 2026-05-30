@@ -26,7 +26,9 @@ import {
   Clock,
   FileText,
   MessageSquare,
+  Cpu,
 } from "lucide-react";
+import { ExecutionPanel } from "@/components/views/execution-panel";
 import { ToolsPlayground } from "@/components/views/tools-playground";
 import { CostDashboard } from "@/components/views/cost-dashboard";
 import { ApprovalCenter } from "@/components/views/approval-center";
@@ -205,7 +207,7 @@ function ThemeToggle() {
 }
 
 // --- View routing ---
-const VALID_VIEWS = ["board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat"] as const;
+const VALID_VIEWS = ["board", "agents", "missions", "tools", "usage", "approvals", "cron", "logs", "settings", "chat", "build"] as const;
 type ViewId = (typeof VALID_VIEWS)[number];
 
 function getViewFromHash(): ViewId {
@@ -385,6 +387,7 @@ export default function Dashboard() {
     { id: "approvals" as const, icon: Shield, label: "Approvals" },
     { id: "cron" as const, icon: Clock, label: "Schedules" },
     { id: "logs" as const, icon: FileText, label: "Logs" },
+    { id: "build" as const, icon: Cpu, label: "Execution" },
   ];
 
   return (
@@ -561,6 +564,7 @@ export default function Dashboard() {
           {activeView === "logs" && <LogsViewer />}
           {activeView === "settings" && <SettingsPanel />}
           {activeView === "chat" && <ChatPanel />}
+          {activeView === "build" && <ExecutionPanel />}
 
           {/* ===== Floating Live Terminal ===== */}
           <aside
