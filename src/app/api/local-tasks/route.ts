@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readdirSync, readFileSync, statSync, existsSync } from "fs";
+import { readdirSync, readFileSync, statSync, lstatSync, existsSync } from "fs";
 import { join } from "path";
 
 const TASKS_DIR = join(process.env.HOME || "/Users/deanmeldau", ".openclaw/memory/tasks");
@@ -67,9 +67,9 @@ export async function GET() {
         continue;
       }
 
-      // Confirm it's a real file, not a symlink
-      const fileStat = statSync(statusPath);
-      if (!fileStat.isFile()) {
+      // lstatSync does not follow symlinks — reject if status.md is a symlink or non-file
+      const fileStat = lstatSync(statusPath);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
         skipped.push(entry.name);
         continue;
       }
