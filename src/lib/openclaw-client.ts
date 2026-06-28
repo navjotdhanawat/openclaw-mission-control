@@ -1,6 +1,13 @@
 import WebSocket from "ws";
 import { randomUUID } from "crypto";
 
+// Gateway protocol version.
+// OpenClaw 2026.6+ (gateway protocol v4) is the current target.
+// Override at startup with OPENCLAW_GATEWAY_PROTOCOL=4 (or 3 for older gateways).
+const DEFAULT_GATEWAY_PROTOCOL = Number(
+  process.env.OPENCLAW_GATEWAY_PROTOCOL ?? 4
+);
+
 // --- Types ---
 
 export interface OpenClawAgent {
@@ -240,8 +247,8 @@ export class OpenClawClient {
       id,
       method: "connect",
       params: {
-        minProtocol: 3,
-        maxProtocol: 3,
+        minProtocol: DEFAULT_GATEWAY_PROTOCOL,
+        maxProtocol: DEFAULT_GATEWAY_PROTOCOL,
         client: {
           id: "gateway-client",
           displayName: "Mission Control Dashboard",
