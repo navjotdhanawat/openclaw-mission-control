@@ -156,11 +156,22 @@ The production build uses Next.js standalone output for minimal footprint and fa
 
 ## 🔧 Configuration
 
-| Environment Variable   | Required | Default                | Description                                |
-| ---------------------- | -------- | ---------------------- | ------------------------------------------ |
-| `OPENCLAW_GATEWAY_URL` | No       | `ws://127.0.0.1:18789` | WebSocket URL of your OpenClaw gateway     |
-| `OPENCLAW_AUTH_TOKEN`  | Yes      | —                      | Auth token from your gateway's config file |
-| `PORT`                 | No       | `3000`                 | Port number for the dashboard              |
+| Environment Variable                  | Required | Default                | Description                                                                                                                                  |
+| ------------------------------------- | -------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENCLAW_GATEWAY_URL`                | No       | `ws://127.0.0.1:18789` | WebSocket URL of your OpenClaw gateway                                                                                                      |
+| `OPENCLAW_AUTH_TOKEN`                 | Yes      | —                      | Auth token from your gateway's config file                                                                                                  |
+| `OPENCLAW_GATEWAY_PROTOCOL`           | No       | `4`                    | Gateway protocol version. Use `3` for OpenClaw builds older than 2026.6; use `4` for current builds.                                       |
+| `NEXT_PUBLIC_OPENCLAW_GATEWAY_URL`    | No       | `ws://127.0.0.1:18789` | Same as `OPENCLAW_GATEWAY_URL` but exposed to the browser. Used to label the displayed gateway URL in the UI header.                         |
+| `PORT`                                | No       | `3000`                 | Port number for the dashboard                                                                                                               |
+
+### OpenClaw Compatibility
+
+| OpenClaw Build    | Gateway Protocol | Setting                                                  |
+| ----------------- | ---------------- | -------------------------------------------------------- |
+| 2026.6.x and newer | `4`              | (default — no flag needed)                              |
+| 2026.5.x and older | `3`              | `OPENCLAW_GATEWAY_PROTOCOL=3`                            |
+
+If you see `protocol mismatch` errors in the dashboard logs, your OpenClaw build and the `OPENCLAW_GATEWAY_PROTOCOL` setting don't agree.
 
 ### Finding Your Auth Token
 

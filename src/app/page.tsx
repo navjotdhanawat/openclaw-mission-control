@@ -491,7 +491,9 @@ export default function Dashboard() {
               ) : (
                 <WifiOff className="w-3.5 h-3.5 text-destructive" />
               )}
-              <span>ws://127.0.0.1:18789</span>
+              <span>
+                {process.env.NEXT_PUBLIC_OPENCLAW_GATEWAY_URL ?? "ws://127.0.0.1:18789"}
+              </span>
             </div>
 
             {/* Stats */}
@@ -1418,7 +1420,10 @@ function AgentsView({ status, agents, onRefresh }: { status: GatewayStatus; agen
         <div className="text-center space-y-3">
           <WifiOff className="w-12 h-12 mx-auto text-muted-foreground/30" />
           <p className="text-muted-foreground">OpenClaw Gateway not connected</p>
-          <p className="text-xs text-muted-foreground/70">Make sure the gateway is running at ws://127.0.0.1:18789</p>
+          <p className="text-xs text-muted-foreground/70">
+            Make sure the gateway is running at{" "}
+            {process.env.NEXT_PUBLIC_OPENCLAW_GATEWAY_URL ?? "ws://127.0.0.1:18789"}
+          </p>
         </div>
       </div>
     );
